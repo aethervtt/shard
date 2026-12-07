@@ -172,6 +172,13 @@ export {
   openingOutline,
 } from './opening-shape'
 export { clipTop, emitPanel, emitPanelFrame, type PanelShape } from './panel'
+export {
+  PART_OUTLINE_SHADERS,
+  PartOutlineProxy,
+  StructurePartOutline,
+  structurePartMesh,
+  syncPartOutlines,
+} from './part-outline'
 export { structurePlugin } from './plugin'
 export {
   type Flight,

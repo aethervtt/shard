@@ -22,6 +22,7 @@ import {
 } from './components'
 import { CONTACT_KEY, CONTACT_SHADERS, ContactShade } from './contact-shade'
 import { StructureModel, structureModelPlugin } from './model'
+import { PART_OUTLINE_SHADERS, StructurePartOutline, syncPartOutlines } from './part-outline'
 
 /** A unit box from (0, 0, −½) to (1, 1, ½): door leaves hinge at their local origin. */
 function leafBox() {
@@ -55,6 +56,7 @@ export const structurePlugin = definePlugin({
     WindowPane,
     ContactMesh,
     ContactShade,
+    StructurePartOutline,
   ],
   build(app) {
     if (!app.hasPlugin('structure/model')) app.addPlugin(structureModelPlugin)
@@ -68,6 +70,10 @@ export const structurePlugin = definePlugin({
     observeRemovals(world, state)
     app.addSystems(PostUpdate, swingDoors.after(compileStructure).before(TransformSystems))
     app.addSystems(PostUpdate, compileStructure.before(TransformSystems))
+    app.addSystems(
+      PostUpdate,
+      syncPartOutlines.after(compileStructure).after(swingDoors).before(TransformSystems),
+    )
   },
   ready(app) {
     const world = app.world
@@ -95,6 +101,7 @@ export const structurePlugin = definePlugin({
     ) as AssetRef<'Material'>
     state.leafMesh = world.resource(Meshes).add(leafBox(), 'structure:leaf') as AssetRef<'Mesh'>
     registerShaders(world.resource(Shaders), CONTACT_SHADERS)
+    registerShaders(world.resource(Shaders), PART_OUTLINE_SHADERS)
     const contact = state.contact
     state.contactMaterial = materials.add(
       new MaterialAsset(

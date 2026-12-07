@@ -293,6 +293,12 @@ export class StructureState {
    * many openings wear each; the last one to let go frees it.
    */
   readonly shapedLeaves = new Map<string, { mesh: Mesh; ref: AssetRef<'Mesh'>; users: number }>()
+  /**
+   * Each wall's and slab's last evaluation (a counter over all of them): what part outlines (0141)
+   * rebuild on.
+   */
+  readonly revisions = new Map<Entity, number>()
+  revision = 0
   readonly removedWalls: Entity[] = []
   readonly removedSlabs: Entity[] = []
   readonly removedOpenings: Entity[] = []
@@ -929,6 +935,7 @@ function evaluateWall(state: StructureState, entity: Entity): void {
   for (const key of rec.chunks) state.chunk(key).walls.add(entity)
   markChunks(state, rec.chunks)
   state.walls.set(entity, rec)
+  state.revisions.set(entity, ++state.revision)
   state.contactWalls.add(entity)
   queueContactNear(state, rec.chunks)
   for (const o of ids) {
@@ -1142,6 +1149,7 @@ function evaluateSlab(state: StructureState, entity: Entity): void {
       }
   }
   state.slabs.set(entity, rec)
+  state.revisions.set(entity, ++state.revision)
   if (floor) queueContactArea(state, group, shape)
   for (const c of ids) {
     const cut = state.cutouts.get(c)!
@@ -2139,7 +2147,8 @@ function setOccluder(state: StructureState, cm: ChunkMesh, b: OccluderBuilder | 
   world.add(cm.entity, Occluder, { mesh: ref })
 }
 
-function meshData(b: MeshBuilder): MeshData {
+/** A builder's vertices and indices as mesh data (16-bit indices when they fit). */
+export function meshData(b: MeshBuilder): MeshData {
   const v = b.vertexCount
   return {
     positions: b.positions.slice(0, v * 3),
@@ -2308,6 +2317,7 @@ export const compileStructure = defineSystem({
         state.chunks.get(key)?.contacts.delete(e)
       }
       state.walls.delete(e)
+      state.revisions.delete(e)
       for (const o of state.byWall.get(e) ?? []) placeLeaf(state, o)
     }
     state.removedWalls.length = 0
@@ -2319,6 +2329,7 @@ export const compileStructure = defineSystem({
       for (const key of rec.chunks) state.chunks.get(key)?.slabs.delete(e)
       for (const key of rec.index) state.roofIndex.get(key)?.delete(e)
       state.slabs.delete(e)
+      state.revisions.delete(e)
       for (const c of state.byHost.get(e) ?? []) dropLeaf(state, c)
     }
     state.removedSlabs.length = 0

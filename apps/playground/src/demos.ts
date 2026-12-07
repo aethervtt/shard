@@ -41,6 +41,7 @@ export const DEMOS = [
   'atmosphere',
   'tabletop',
   'handles',
+  'outlines',
   'interior',
   'weather',
 ] as const
@@ -125,6 +126,7 @@ export const DEMO_GROUPS: readonly { name: string; demos: readonly (readonly [De
         ['water', 'Water: ocean and lake'],
         ['tabletop', 'Tabletop (VTT)'],
         ['handles', 'Handles (build mode)'],
+        ['outlines', 'Outlines of one wall, opening or floor'],
         ['interior', 'Interior lighting'],
       ],
     },
