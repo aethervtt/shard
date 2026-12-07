@@ -247,8 +247,8 @@ effects (0065) build on 0054 and 0063 once 0054 is implemented. Structure grows 
 walls (0066) and groups (0067), then surface variation (0068), per-view visibility and cutaways
 (0070), and interior lighting (0069). Cards (0076) add decks, interaction and extensible foil
 finishes alongside dice; they reuse the embedding, material and gesture foundations and do not
-depend on the structure or open-world work. Aether's build mode adds stretchable furniture (0136)
-and shaped openings (0137).
+depend on the structure or open-world work. Aether's build mode adds stretchable furniture (0136),
+shaped openings (0137) and the wall graph (0138).
 
 | Spec | Title | Status |
 |---|---|---|
