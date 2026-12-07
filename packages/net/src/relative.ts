@@ -64,7 +64,7 @@ export const SETTLE_SECONDS = 0.1
 // ---------------------------------------------------------------------------
 // Server
 
-interface RelateQueries {
+export interface RelateQueries {
   readonly on: Query
   readonly off: Query
 }

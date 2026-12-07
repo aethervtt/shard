@@ -12,6 +12,7 @@ import { Mesh3d, MeshMaterial } from './instances'
 import { AmbientLight } from './lights'
 import { Outline } from './outline'
 import { Gpu, renderPlugin } from './plugin'
+import { worldToScreen } from './projection'
 import { forwardPlugin } from './standard'
 import { OffscreenTarget } from './target'
 import { bentTube, meanDifference, pixel, renderView } from './testing'
@@ -194,6 +195,62 @@ describe('outlines (0108)', () => {
     world.remove(target, Outline)
     const after = await renderView(app, `camera:${cam}`)
     expect(meanDifference(after.data, inked.data)).toBe(0)
+    expect(world.resource(Gpu).errors).toEqual([])
+    await app.dispose()
+  })
+  it('fill a hidden outlined surface with its fill, and leave a seen one as it was', {
+    timeout: timeout(60_000),
+  }, async () => {
+    const { app, world, meshes, gray } = await scene()
+    // Perspective, looking along −z (the outline's depth test has a relative slack).
+    const target = new OffscreenTarget(gpu, { label: 'outline-fill', width: 96, height: 96 })
+    const ref = world.resource(RenderTargets).add(target, 'outline-fill')
+    const cam = world.spawn(
+      [Camera3d, { target: ref as AssetRef<'RenderTarget'>, clearColor: [0, 0, 0, 1] }],
+      [Exposure, { ev100: 0 }],
+      [Tonemapping, { curve: 'none', dither: false }],
+      [Transform, { translation: [0, 0, 10], rotation: lookAt([0, 0, 10], [0, 0, 0]) }],
+    )
+    // A wall in front of the left box; the right box stands clear of it.
+    world.spawn(
+      [Mesh3d, { mesh: meshes.add(box({ x: 3, y: 3, z: 0.2 })) }],
+      [MeshMaterial, { material: gray }],
+      [Transform, { translation: [-2, 0, 1] }],
+    )
+    const hidden = world.spawn(
+      [Mesh3d, { mesh: meshes.add(box({ x: 1, y: 1, z: 1 })) }],
+      [MeshMaterial, { material: gray }],
+      [Transform, { translation: [-2, 0, -1] }],
+    )
+    const seen = world.spawn(
+      [Mesh3d, { mesh: meshes.add(box({ x: 1, y: 1, z: 1 })) }],
+      [MeshMaterial, { material: gray }],
+      [Transform, { translation: [2, 0, -1] }],
+    )
+    const before = await renderView(app, `camera:${cam}`)
+    const fill: Rgba = [1, 0, 0, 0.5]
+    for (const e of [hidden, seen]) world.add(e, Outline, { color: GREEN, width: 2, fill })
+    const after = await renderView(app, `camera:${cam}`)
+    const at = (p: Vec3): [number, number] => {
+      const o = [0, 0]
+      expect(worldToScreen(world, cam, p, o)).toBe(true)
+      return [Math.round(o[0]!), Math.round(o[1]!)]
+    }
+    const [hx, hy] = at([-2, 0, -0.5])
+    const [sx, sy] = at([2, 0, -0.5])
+    // The hidden box's middle: the wall's gray, half red.
+    const h0 = pixel(before, hx, hy)
+    const h1 = pixel(after, hx, hy)
+    // Blended on the display-referred target: half of 255 and half of the gray.
+    expect(h1[0]!).toBeGreaterThan(h0[0]! + 40)
+    expect(h1[1]!).toBeLessThan(h0[1]! - 20)
+    // The seen box's middle is unchanged; its ring is drawn.
+    expect(pixel(after, sx, sy)).toEqual(pixel(before, sx, sy))
+    expect(count(after, 1, sx - 16, sy - 16, sx + 16, sy + 16)).toBeGreaterThan(20)
+    // Alpha 0 fills nothing: the hidden box only dims its ring, as before.
+    world.set(hidden, Outline, { color: GREEN, width: 2, fill: [0, 0, 0, 0] })
+    const none = await renderView(app, `camera:${cam}`)
+    expect(pixel(none, hx, hy)).toEqual(h0)
     expect(world.resource(Gpu).errors).toEqual([])
     await app.dispose()
   })

@@ -234,6 +234,9 @@ importers:
       '@aethervtt/shard-grid':
         specifier: workspace:*
         version: link:../../packages/grid
+      '@aethervtt/shard-handles':
+        specifier: workspace:*
+        version: link:../../packages/handles
       '@aethervtt/shard-input':
         specifier: workspace:*
         version: link:../../packages/input
@@ -1154,6 +1157,37 @@ importers:
         version: 0.1.74
 
   packages/grid:
+    dependencies:
+      '@aethervtt/shard-core':
+        specifier: workspace:*
+        version: link:../core
+      '@aethervtt/shard-mesh':
+        specifier: workspace:*
+        version: link:../mesh
+      '@aethervtt/shard-render':
+        specifier: workspace:*
+        version: link:../render
+      '@aethervtt/shard-runtime':
+        specifier: workspace:*
+        version: link:../runtime
+      '@aethervtt/shard-transform':
+        specifier: workspace:*
+        version: link:../transform
+    devDependencies:
+      '@aethervtt/shard-gpu':
+        specifier: workspace:*
+        version: link:../gpu
+      '@types/node':
+        specifier: ^26.6.2
+        version: 26.6.2
+      '@webgpu/types':
+        specifier: ^0.1.74
+        version: 0.1.74
+      webgpu:
+        specifier: 0.6.1
+        version: 0.6.1
+
+  packages/handles:
     dependencies:
       '@aethervtt/shard-core':
         specifier: workspace:*

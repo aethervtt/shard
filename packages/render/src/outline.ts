@@ -24,6 +24,11 @@ export const Outline = defineComponent(
       description:
         'Where something hides the outlined object: hide the outline there, show it anyway, or dim it.',
     }),
+    fill: t.color({
+      default: [0, 0, 0, 0],
+      description:
+        'Where something hides the outlined object, its silhouette is filled with this color (linear), alpha its opacity: an x-ray. Alpha 0 (the default) fills nothing.',
+    }),
     priority: t.i32({
       description:
         'When Outlines on an entity and its descendants cover one renderable, the highest priority draws (on a tie, the nearest). Its ring also draws over the silhouettes of lower ones: hover at 1 over meshes outlined at 0.',
