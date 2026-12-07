@@ -48,6 +48,19 @@ export {
 } from './simplify'
 export { catmullRom, sampleCatmullRom } from './spline'
 export {
+  type AxisLayout,
+  meshBounds,
+  STRETCH_MODES,
+  type StretchAxis,
+  StretchCache,
+  type StretchMode,
+  type StretchSpec,
+  stretchLayout,
+  stretchMesh,
+  stretchPoint,
+  stretchSize,
+} from './stretch'
+export {
   type LeafCardOptions,
   leafCards,
   type TreeBranch,
