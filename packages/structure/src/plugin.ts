@@ -23,6 +23,7 @@ import {
 import { CONTACT_KEY, CONTACT_SHADERS, ContactShade } from './contact-shade'
 import { StructureModel, structureModelPlugin } from './model'
 import { PART_OUTLINE_SHADERS, StructurePartOutline, syncPartOutlines } from './part-outline'
+import { hideCutLeaves, KeepWallUp, updateWallView, WallView } from './wall-view'
 
 /** A unit box from (0, 0, −½) to (1, 1, ½): door leaves hinge at their local origin. */
 function leafBox() {
@@ -57,6 +58,8 @@ export const structurePlugin = definePlugin({
     ContactMesh,
     ContactShade,
     StructurePartOutline,
+    WallView,
+    KeepWallUp,
   ],
   build(app) {
     if (!app.hasPlugin('structure/model')) app.addPlugin(structureModelPlugin)
@@ -73,6 +76,12 @@ export const structurePlugin = definePlugin({
     app.addSystems(
       PostUpdate,
       syncPartOutlines.after(compileStructure).after(swingDoors).before(TransformSystems),
+    )
+    // Walls up, cutaway or down (0143): the cut before compile, leaves hidden after.
+    app.addSystems(PostUpdate, updateWallView.before(compileStructure))
+    app.addSystems(
+      PostUpdate,
+      hideCutLeaves.after(compileStructure).after(swingDoors).before(TransformSystems),
     )
   },
   ready(app) {

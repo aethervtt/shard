@@ -126,6 +126,15 @@ describe('wall pieces', () => {
     expect(frames.filter((p) => p.source === 1)).toHaveLength(4)
     for (const f of frames) expect(f.half).toBeCloseTo(0.1 + 0.04, 9)
   })
+
+  it('keeps a wall shorter than a window sill solid and no taller than itself (0143)', () => {
+    const pieces: Piece[] = []
+    const w = { ...wall(0, 0, 6, 0), height: 0.3 }
+    const n = wallPieces(w, [door(4, { kind: 'window', sill: 1, height: 1 })], pieces)
+    for (const p of pieces.slice(0, n)) expect(p.y1).toBeLessThanOrEqual(0.3 + 1e-9)
+    expect(pieces.slice(0, n).filter((p) => p.frame)).toHaveLength(0)
+    expect(pieces.slice(0, n).reduce((a, p) => a + (p.s1 - p.s0), 0)).toBeCloseTo(6, 9)
+  })
 })
 
 describe('chunks', () => {

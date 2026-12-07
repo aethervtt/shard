@@ -304,6 +304,13 @@ export class StructureState {
    */
   readonly revisions = new Map<Entity, number>()
   revision = 0
+  /**
+   * Walls a WallView (0143) cuts down this frame, and the height each stands to (above its
+   * elevation). Compile draws them that tall; nothing else (colliders, nav, sight) sees it.
+   */
+  cutHeights = new Map<Entity, number>()
+  /** Counts Wall edits and removals (not cuts): when it moves, rooms are found again (0143). */
+  wallEdits = 0
   readonly removedWalls: Entity[] = []
   readonly removedSlabs: Entity[] = []
   readonly removedOpenings: Entity[] = []
@@ -679,7 +686,23 @@ function freshShape(
     const v = state.world.tryGet(entity, Wall)
     if (v) {
       const group = state.groupOf((v.level ?? null) as Entity | null, entity)
-      fresh = { shape: wallShape(v, state.baseOf(group), state.curveTolerance), group }
+      // A WallView's cut (0143) draws it shorter.
+      const cut = state.cutHeights.get(entity)
+      const value =
+        cut === undefined
+          ? v
+          : {
+              a: v.a,
+              b: v.b,
+              height: Math.min(v.height, cut),
+              thickness: v.thickness,
+              elevation: v.elevation,
+              shape: v.shape,
+              bow: v.bow,
+              c0: v.c0,
+              c1: v.c1,
+            }
+      fresh = { shape: wallShape(value, state.baseOf(group), state.curveTolerance), group }
     } else fresh = null
     state.freshShapes.set(entity, fresh)
   }
@@ -2269,7 +2292,9 @@ export const compileStructure = defineSystem({
       tolerance !== state.curveTolerance ||
       (settings.groundGroups === 'root') !== state.rootGround ||
       settings.cameraRegions !== state.regions.on ||
-      state.regions.dirty.size > 0
+      state.regions.dirty.size > 0 ||
+      // A WallView's cut changed (0143).
+      state.dirtyWalls.size > 0
     if (!any) {
       for (let t = 0; t < walls.tables.length && !any; t++)
         if (walls.tables[t]!.lastChanged(Wall) > since) any = true
@@ -2325,6 +2350,7 @@ export const compileStructure = defineSystem({
     for (const e of state.removedWalls) {
       const rec = state.walls.get(e)
       if (!rec) continue
+      state.wallEdits++
       // Walls it was joined to get square ends again.
       for (const k of rec.endKeys) {
         dropEnd(state, k, e)
@@ -2389,7 +2415,10 @@ export const compileStructure = defineSystem({
       if (table.lastChanged(Wall) <= since) continue
       const ticks = table.changedTicks(Wall)
       for (let row = 0; row < table.count; row++)
-        if (ticks[row]! > since) state.dirtyWalls.add(table.entities[row]! as Entity)
+        if (ticks[row]! > since) {
+          state.dirtyWalls.add(table.entities[row]! as Entity)
+          state.wallEdits++
+        }
     }
     for (const q of [floors, roofs]) {
       const def = q === floors ? Floor : Roof
