@@ -55,6 +55,7 @@ const CURATED: readonly Demo[] = [
   'ui', // text and UI through data textures
   'tabletop', // fog, the grid, drawings and tokens in ground bands
   'handles', // on-object handles: their own material, and the outline pass's fill behind walls
+  'outlines', // part outlines: a proxy mesh that draws nothing, seen only by the outline pass
   'interior', // interior lighting's r32uint field and rows, read with texelFetch
   'terrain', // compute only: reports render/feature-unsupported
   'heightfield', // heights fetched in the vertex stage from the page pool (texelFetch), no compute

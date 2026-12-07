@@ -85,6 +85,7 @@ import { lights2dDemoPlugin } from './lights2d'
 import { natureDemoPlugin } from './nature'
 import { nav2dDemoPlugin, navDemoPlugin } from './nav'
 import { noiseDemoPlugin } from './noise'
+import { outlinesDemoPlugin } from './outlines'
 import { particlesDemoPlugin } from './particles'
 import { physics2dDemoPlugin, physicsDemoPlugin, planetDemoPlugin } from './physics'
 import { addDemoPicker } from './picker'
@@ -414,6 +415,15 @@ if (demo === 'galaxy') {
     ...controls(),
     hudPlugin,
     handlesDemoPlugin,
+  )
+} else if (demo === 'outlines') {
+  app.addPlugin(
+    TransformPlugin,
+    forwardPlugin(),
+    structurePlugin,
+    ...controls(),
+    hudPlugin,
+    outlinesDemoPlugin,
   )
 } else if (demo === 'interior') {
   app.addPlugin(
