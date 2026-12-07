@@ -273,6 +273,7 @@ and shaped openings (0137).
 | [0070](0070-view-visibility-cutaways.md) | Per-view visibility and cutaways (hide entities from one camera; cut roofs and walls open around reveal points) | accepted |
 | [0136](0136-stretch-meshes.md) | Stretchable meshes (a 3D nine-slice: rigid caps, a middle that stretches, tiles or tiles then stretches; a size-keyed cache; a wedge primitive) | draft (built) |
 | [0137](0137-shaped-openings.md) | Shaped openings (round, segmental and pointed heads, archways and double doors from one outline; cut at the wall's top, never squashed) | draft (built) |
+| [0138](0138-wall-graph.md) | Wall graph: rooms as the faces of joined walls, and walls cut to meet cleanly (mitred L, flush T, X hubs) | draft (built) |
 | [0076](0076-cards.md) | Cards and decks (front/back art, sizes, masked extensible foil, instanced layouts, picking and optional tilt) | draft |
 | [0080](0080-audio-editor.md) | Embeddable audio editor (DOM panels, event/mixer/music authoring, isolated previews, host storage and Studio integration) | implemented |
 
