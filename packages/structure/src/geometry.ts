@@ -28,6 +28,18 @@ export interface WallShape {
   elevation: number
   /** The sampled centreline (two samples for a straight wall). */
   line: Centerline
+  /**
+   * Joints (wallJoint): where each end's two corners go when walls meet there, world (x, z) of
+   * the +n side's corner then the −n side's. Null: a square end.
+   */
+  trimStart?: Float64Array | null
+  trimEnd?: Float64Array | null
+  /**
+   * Joined ends draw their end face only above this height (the other walls cover it below):
+   * Infinity for none at all (a hub fills it), −Infinity for a free end.
+   */
+  capStartFrom?: number
+  capEndFrom?: number
 }
 
 /** An opening along its host wall, in world units of arc length from the wall's start. */
@@ -69,6 +81,12 @@ export interface Piece {
    * skip panels, so a shaped hole blocks like its bounding box.
    */
   panel: PanelShape | null
+  /** The wall's end corners where it joins others (WallShape.trimStart), for pieces at its ends. */
+  trimStart: Float64Array | null
+  trimEnd: Float64Array | null
+  /** End faces draw from here up (−Infinity: all of it). */
+  capStartFrom: number
+  capEndFrom: number
 }
 
 /** Length of a wall's centreline (its arc length when curved). */
@@ -92,10 +110,30 @@ function piece(
   if (s1 - s0 <= 1e-9 || y1 - y0 <= 1e-9) return n
   let p = out[n]
   if (!p) {
-    p = { s0, s1, y0, y1, half, capStart: true, capEnd: true, bottom, frame, source, panel }
+    p = {
+      s0,
+      s1,
+      y0,
+      y1,
+      half,
+      capStart: true,
+      capEnd: true,
+      bottom,
+      frame,
+      source,
+      panel,
+      trimStart: null,
+      trimEnd: null,
+      capStartFrom: Number.NEGATIVE_INFINITY,
+      capEndFrom: Number.NEGATIVE_INFINITY,
+    }
     out[n] = p
   } else {
     p.panel = panel
+    p.trimStart = null
+    p.trimEnd = null
+    p.capStartFrom = Number.NEGATIVE_INFINITY
+    p.capEndFrom = Number.NEGATIVE_INFINITY
     p.source = source
     p.s0 = s0
     p.s1 = s1
@@ -194,6 +232,22 @@ export function wallPieces(
     cursor = o1
   }
   n = piece(out, n, cursor, length, base, top, half, false, false)
+  // Joined ends: the wall's own pieces there take the joint's corners, and draw their end face
+  // only where no other wall covers it.
+  for (let k = 0; k < n; k++) {
+    const p = out[k]!
+    if (p.frame || p.panel || p.half !== half) continue
+    if (p.s0 <= 1e-9 && w.trimStart) {
+      p.trimStart = w.trimStart
+      p.capStartFrom = Math.max(p.y0, w.capStartFrom ?? Number.NEGATIVE_INFINITY)
+      p.capStart = p.capStartFrom < p.y1 - 1e-9
+    }
+    if (p.s1 >= length - 1e-9 && w.trimEnd) {
+      p.trimEnd = w.trimEnd
+      p.capEndFrom = Math.max(p.y0, w.capEndFrom ?? Number.NEGATIVE_INFINITY)
+      p.capEnd = p.capEndFrom < p.y1 - 1e-9
+    }
+  }
   return n
 }
 
@@ -285,6 +339,18 @@ function quad(line: Centerline, p: Piece, q: number, last: number, s: ClipScratc
   o[5] = bz - bnz
   o[6] = ax - anx
   o[7] = az - anz
+  if (q === 0 && p.trimStart) {
+    o[0] = p.trimStart[0]!
+    o[1] = p.trimStart[1]!
+    o[6] = p.trimStart[2]!
+    o[7] = p.trimStart[3]!
+  }
+  if (q + 1 === last && p.trimEnd) {
+    o[2] = p.trimEnd[0]!
+    o[3] = p.trimEnd[1]!
+    o[4] = p.trimEnd[2]!
+    o[5] = p.trimEnd[3]!
+  }
   s.la[0] = SIDE_POS
   s.la[1] = q + 1 === last ? CAP_END : CUT
   s.la[2] = SIDE_NEG
@@ -644,13 +710,24 @@ export function emitWall(
           // Caps face along the centreline at their end.
           pointAt(line, label === CAP_END ? p.s1 : p.s0, at)
           const sgn = label === CAP_END ? 1 : -1
-          const fx = at[3]! * sgn
-          const fz = -at[2]! * sgn
+          let fx = at[3]! * sgn
+          let fz = -at[2]! * sgn
+          // A mitred end faces across its own cut, not along the centreline.
+          const ex = x1 - x0
+          const ez = z1 - z0
+          const el = Math.sqrt(ex * ex + ez * ez)
+          if (el > 1e-9) {
+            const k = (ez * fx - ex * fz) / el >= 0 ? 1 : -1
+            fx = (ez / el) * k
+            fz = (-ex / el) * k
+          }
           // Right as seen from the face: (fz, −fx).
           const ux0 = x0 * fz - z0 * fx
           const ux1 = x1 * fz - z1 * fx
-          m.vertex(x0, p.y0, z0, fx, 0, fz, ux0, -p.y0, fz, 0, -fx, 1)
-          m.vertex(x1, p.y0, z1, fx, 0, fz, ux1, -p.y0, fz, 0, -fx, 1)
+          // A joined end shows only above the walls that cover it.
+          const cy0 = Math.max(p.y0, label === CAP_END ? p.capEndFrom : p.capStartFrom)
+          m.vertex(x0, cy0, z0, fx, 0, fz, ux0, -cy0, fz, 0, -fx, 1)
+          m.vertex(x1, cy0, z1, fx, 0, fz, ux1, -cy0, fz, 0, -fx, 1)
           m.vertex(x1, p.y1, z1, fx, 0, fz, ux1, -p.y1, fz, 0, -fx, 1)
           m.vertex(x0, p.y1, z0, fx, 0, fz, ux0, -p.y1, fz, 0, -fx, 1)
           m.fan(first, 4, fx, 0, fz)
@@ -1476,4 +1553,79 @@ function clipOccluder(
   }
   if (t1 - t0 < 1e-9) return
   b.quad(ax + dx * t0, az + dz * t0, ax + dx * t1, az + dz * t1, y0, y1)
+}
+
+// ---------------------------------------------------------------------------
+// Joint hubs
+
+/** The middle of a joint of three or more walls (wallJoint's hub), in world (x, z). */
+export interface Hub {
+  /** Counter-clockwise outline. */
+  points: Float64Array
+  y0: number
+  y1: number
+  /**
+   * Per outline edge (point i to i + 1), the heights the wall beyond it covers, [y0, y1] flat;
+   * NaN for an edge no wall touches. The hub shows a side face where nothing covers it.
+   */
+  cover: Float64Array
+}
+
+/** A hub's top, bottom and the sides no wall covers. */
+export function emitHub(h: Hub, m: MeshBuilder): void {
+  const p = h.points
+  const n = p.length >> 1
+  if (n < 3) return
+  const tris = polygon.triangulate(p)
+  for (const [y, ny] of [
+    [h.y1, 1],
+    [h.y0, -1],
+  ] as const) {
+    const first = m.vertexCount
+    for (let i = 0; i < n; i++)
+      m.vertex(p[i * 2]!, y, p[i * 2 + 1]!, 0, ny, 0, p[i * 2]!, p[i * 2 + 1]!, 1, 0, 0, ny)
+    for (let i = 0; i < tris.length; i += 3) {
+      const a = tris[i]!
+      const b = tris[i + 1]!
+      const c = tris[i + 2]!
+      // Wind each triangle to face ny (the y of (b − a) × (c − a)).
+      const cy =
+        (p[b * 2 + 1]! - p[a * 2 + 1]!) * (p[c * 2]! - p[a * 2]!) -
+        (p[b * 2]! - p[a * 2]!) * (p[c * 2 + 1]! - p[a * 2 + 1]!)
+      if (cy * ny >= 0) m.triangle(first + a, first + b, first + c)
+      else m.triangle(first + a, first + c, first + b)
+    }
+  }
+  const side = (i: number, y0: number, y1: number) => {
+    if (y1 - y0 < 1e-6) return
+    const j = (i + 1) % n
+    const x0 = p[i * 2]!
+    const z0 = p[i * 2 + 1]!
+    const x1 = p[j * 2]!
+    const z1 = p[j * 2 + 1]!
+    const ex = x1 - x0
+    const ez = z1 - z0
+    const l = Math.sqrt(ex * ex + ez * ez)
+    if (l < 1e-9) return
+    // Outward of a counter-clockwise outline: (ez, −ex).
+    const fx = ez / l
+    const fz = -ex / l
+    const first = m.vertexCount
+    const u0 = x0 * fz - z0 * fx
+    const u1 = x1 * fz - z1 * fx
+    m.vertex(x0, y0, z0, fx, 0, fz, u0, -y0, fz, 0, -fx, 1)
+    m.vertex(x1, y0, z1, fx, 0, fz, u1, -y0, fz, 0, -fx, 1)
+    m.vertex(x1, y1, z1, fx, 0, fz, u1, -y1, fz, 0, -fx, 1)
+    m.vertex(x0, y1, z0, fx, 0, fz, u0, -y1, fz, 0, -fx, 1)
+    m.fan(first, 4, fx, 0, fz)
+  }
+  for (let i = 0; i < n; i++) {
+    const c0 = h.cover[i * 2]!
+    const c1 = h.cover[i * 2 + 1]!
+    if (Number.isNaN(c0)) side(i, h.y0, h.y1)
+    else {
+      side(i, h.y0, Math.min(h.y1, c0))
+      side(i, Math.max(h.y0, c1), h.y1)
+    }
+  }
 }

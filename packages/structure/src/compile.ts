@@ -49,11 +49,13 @@ import {
   chunkX,
   chunkZ,
   emitFloor,
+  emitHub,
   emitOccluder,
   emitWall,
   type FloorShape,
   floorChunks,
   floorShape,
+  type Hub,
   insideRing,
   MeshBuilder,
   OccluderBuilder,
@@ -68,6 +70,7 @@ import {
   wallLength,
   wallPieces,
 } from './geometry'
+import { wallJoint } from './joints'
 import { acceptCutouts, curveDrawable, wallShape } from './model'
 import { clipLeft, leafPrism, type OpeningShapeKind } from './opening-shape'
 import { clipTop } from './panel'
@@ -101,6 +104,10 @@ interface WallRecord {
   pieceMaterials: string[]
   /** The openings its pieces were cut for, in `wallPieces` order (a piece's `source`). */
   openingIds: Entity[]
+  /** Its two ends' joint keys (group and point), where walls meeting it are found. */
+  endKeys: [string, string]
+  /** Hubs of the joints it owns (three or more walls meeting), drawn with its material. */
+  hubs: Hub[]
   /** (group, chunk) keys its geometry overlaps. */
   chunks: Set<number>
   /** The Level it names (null: none), and the group it draws into (the ground level if the
@@ -292,6 +299,13 @@ export class StructureState {
   readonly removedCutouts: Entity[] = []
   readonly removedLevels: Entity[] = []
   readonly dirtyWalls = new Set<Entity>()
+  /** Walls by the joint key of each of their ends (group and point, to the millimetre). */
+  readonly wallEnds = new Map<string, Set<Entity>>()
+  /**
+   * Walls' shapes and groups from their components, made once per compile pass: the end index,
+   * the joints (which read neighbours') and evaluation share them. Null: no Wall.
+   */
+  readonly freshShapes = new Map<Entity, { shape: WallShape; group: Entity } | null>()
   readonly dirtySlabs = new Set<Entity>()
   readonly dirtyChunks = new Set<number>()
   /** (group, chunk) keys whose contact mesh alone rebuilds. */
@@ -644,6 +658,200 @@ function parentTo(state: StructureState, leaf: Entity | null, group: Entity): vo
   if (world.tryGet(leaf, ChildOf)?.parent !== group) world.add(leaf, ChildOf, { parent: group })
 }
 
+/** A wall's shape and group from its component, once per compile pass (null: no Wall). */
+function freshShape(
+  state: StructureState,
+  entity: Entity,
+): { shape: WallShape; group: Entity } | null {
+  let fresh = state.freshShapes.get(entity)
+  if (fresh === undefined) {
+    const v = state.world.tryGet(entity, Wall)
+    if (v) {
+      const group = state.groupOf((v.level ?? null) as Entity | null, entity)
+      fresh = { shape: wallShape(v, state.baseOf(group), state.curveTolerance), group }
+    } else fresh = null
+    state.freshShapes.set(entity, fresh)
+  }
+  return fresh
+}
+
+/** A wall end's joint key: its group and point, to the millimetre. */
+function endKey(group: Entity, x: number, z: number): string {
+  return `${group}|${Math.round(x * 1000)}|${Math.round(z * 1000)}`
+}
+
+function hubMiddle(h: Hub): [number, number] {
+  let x = 0
+  let z = 0
+  const n = h.points.length >> 1
+  for (let i = 0; i < n; i++) {
+    x += h.points[i * 2]!
+    z += h.points[i * 2 + 1]!
+  }
+  return [x / n, z / n]
+}
+
+/** The joint keys a wall's component puts its ends at (null when it has no Wall). */
+function freshEndKeys(state: StructureState, entity: Entity): [string, string] | null {
+  const fresh = freshShape(state, entity)
+  if (!fresh) return null
+  const s = fresh.shape
+  return [endKey(fresh.group, s.ax, s.az), endKey(fresh.group, s.bx, s.bz)]
+}
+
+/** Takes a wall off a joint key, and the key off the index once no wall ends there. */
+function dropEnd(state: StructureState, key: string, wall: Entity): void {
+  const set = state.wallEnds.get(key)
+  if (!set) return
+  set.delete(wall)
+  if (set.size === 0) state.wallEnds.delete(key)
+}
+
+/**
+ * Before dirty walls are evaluated: walls at their old and new ends are evaluated too (their
+ * joints change), and the end index follows the walls.
+ */
+function expandJoints(state: StructureState): void {
+  const extra: Entity[] = []
+  for (const e of state.dirtyWalls) {
+    const old = state.walls.get(e)?.endKeys
+    const fresh = freshEndKeys(state, e)
+    for (const keys of [old, fresh])
+      if (keys)
+        for (const k of keys)
+          for (const o of state.wallEnds.get(k) ?? []) if (o !== e) extra.push(o)
+    if (old) for (const k of old) dropEnd(state, k, e)
+    if (fresh)
+      for (const k of fresh) {
+        let set = state.wallEnds.get(k)
+        if (!set) {
+          set = new Set()
+          state.wallEnds.set(k, set)
+        }
+        set.add(e)
+      }
+  }
+  for (const o of extra) state.dirtyWalls.add(o)
+}
+
+const tangent = new Float64Array(4)
+
+/**
+ * Cuts a wall's ends where other walls meet them (wallJoint) into `shape`'s trims, and returns the
+ * hubs it owns (the joint's lowest entity owns its hub).
+ */
+function joinEnds(
+  state: StructureState,
+  entity: Entity,
+  shape: WallShape,
+  keys: [string, string],
+): Hub[] {
+  const hubs: Hub[] = []
+  shape.trimStart = null
+  shape.trimEnd = null
+  shape.capStartFrom = Number.NEGATIVE_INFINITY
+  shape.capEndFrom = Number.NEGATIVE_INFINITY
+  const line = shape.line
+  const own = { y0: shape.elevation, y1: shape.elevation + shape.height }
+  for (const end of [0, 1] as const) {
+    const set = state.wallEnds.get(keys[end])
+    if (!set || set.size < 2) continue
+    const px = end === 0 ? shape.ax : shape.bx
+    const pz = end === 0 ? shape.az : shape.bz
+    // Arms leaving the point: this wall's, then the others there whose heights overlap it.
+    pointAt(line, end === 0 ? 0 : line.length, tangent)
+    const sgn = end === 0 ? 1 : -1
+    const arms: {
+      dx: number
+      dz: number
+      half: number
+      length: number
+      y0: number
+      y1: number
+      e: Entity
+    }[] = [
+      {
+        dx: tangent[3]! * sgn,
+        dz: -tangent[2]! * sgn,
+        half: shape.thickness / 2,
+        length: line.length,
+        ...own,
+        e: entity,
+      },
+    ]
+    for (const o of set) {
+      if (o === entity) continue
+      const other = freshShape(state, o)?.shape
+      if (!other) continue
+      const y0 = other.elevation
+      const y1 = other.elevation + other.height
+      if (y1 <= own.y0 + 1e-6 || y0 >= own.y1 - 1e-6) continue
+      const atStart = Math.abs(other.ax - px) < 2e-3 && Math.abs(other.az - pz) < 2e-3
+      const ol = other.line
+      pointAt(ol, atStart ? 0 : ol.length, tangent)
+      const os = atStart ? 1 : -1
+      arms.push({
+        dx: tangent[3]! * os,
+        dz: -tangent[2]! * os,
+        half: other.thickness / 2,
+        length: ol.length,
+        y0,
+        y1,
+        e: o,
+      })
+    }
+    if (arms.length < 2) continue
+    const j = wallJoint(arms)
+    const lx = px + j.corners[0]!
+    const lz = pz + j.corners[1]!
+    const rx = px + j.corners[2]!
+    const rz = pz + j.corners[3]!
+    // At the start the +n side is the arm's left; at the end, its right.
+    const trim = end === 0 ? Float64Array.of(lx, lz, rx, rz) : Float64Array.of(rx, rz, lx, lz)
+    // Two walls: this end's face shows above the other's top. More: a hub covers it.
+    const from = arms.length === 2 ? arms[1]!.y1 : Number.POSITIVE_INFINITY
+    if (end === 0) {
+      shape.trimStart = trim
+      shape.capStartFrom = from
+    } else {
+      shape.trimEnd = trim
+      shape.capEndFrom = from
+    }
+    if (j.hub.length === 0 || arms.some((a) => a.e < entity)) continue
+    const n = j.hub.length >> 1
+    const points = new Float64Array(n * 2)
+    for (let k = 0; k < n; k++) {
+      points[k * 2] = px + j.hub[k * 2]!
+      points[k * 2 + 1] = pz + j.hub[k * 2 + 1]!
+    }
+    // Which wall covers each hub edge: the arm whose end it is.
+    const cover = new Float64Array(n * 2).fill(Number.NaN)
+    for (let k = 0; k < n; k++) {
+      const k2 = (k + 1) % n
+      for (let a = 0; a < arms.length; a++) {
+        const c = j.corners
+        const near = (x: number, z: number, ix: number) =>
+          Math.abs(x - c[ix]!) < 1e-6 && Math.abs(z - c[ix + 1]!) < 1e-6
+        if (
+          near(j.hub[k * 2]!, j.hub[k * 2 + 1]!, a * 4 + 2) &&
+          near(j.hub[k2 * 2]!, j.hub[k2 * 2 + 1]!, a * 4)
+        ) {
+          cover[k * 2] = arms[a]!.y0
+          cover[k * 2 + 1] = arms[a]!.y1
+        }
+      }
+    }
+    let y0 = Number.POSITIVE_INFINITY
+    let y1 = Number.NEGATIVE_INFINITY
+    for (const a of arms) {
+      y0 = Math.min(y0, a.y0)
+      y1 = Math.max(y1, a.y1)
+    }
+    hubs.push({ points, y0, y1, cover })
+  }
+  return hubs
+}
+
 /** Recomputes a wall's pieces and chunk set; marks its old and new chunks dirty. */
 function evaluateWall(state: StructureState, entity: Entity): void {
   const world = state.world
@@ -661,7 +869,7 @@ function evaluateWall(state: StructureState, entity: Entity): void {
   }
   const level = (value.level ?? null) as Entity | null
   const group = state.groupOf(level, entity)
-  const shape = wallShape(value, state.baseOf(group), state.curveTolerance)
+  const shape = freshShape(state, entity)!.shape
   if (!checkCurve(state, entity, value, shape)) {
     state.walls.delete(entity)
     return
@@ -684,6 +892,8 @@ function evaluateWall(state: StructureState, entity: Entity): void {
     count: 0,
     pieceMaterials: [],
     openingIds: [],
+    endKeys: ['', ''],
+    hubs: [],
     chunks: new Set(),
     level,
     group,
@@ -694,6 +904,8 @@ function evaluateWall(state: StructureState, entity: Entity): void {
   rec.material = material
   rec.level = level
   rec.group = group
+  rec.endKeys = [endKey(group, shape.ax, shape.az), endKey(group, shape.bx, shape.bz)]
+  rec.hubs = joinEnds(state, entity, shape, rec.endKeys)
   rec.count = wallPieces(shape, list, rec.pieces)
   rec.openingIds = ids
   rec.pieceMaterials.length = rec.count
@@ -708,6 +920,11 @@ function evaluateWall(state: StructureState, entity: Entity): void {
     }
   }
   wallChunks(shape, rec.pieces, rec.count, state.chunkSize, state.overlap, state.scratch)
+  // A hub draws in the chunk its middle is in.
+  for (const h of rec.hubs) {
+    const [cx, cz] = hubMiddle(h)
+    state.overlap.add(chunkKey(Math.floor(cx / state.chunkSize), Math.floor(cz / state.chunkSize)))
+  }
   groupKeys(state, group, rec.chunks)
   for (const key of rec.chunks) state.chunk(key).walls.add(entity)
   markChunks(state, rec.chunks)
@@ -1517,6 +1734,11 @@ function rebuildChunk(state: StructureState, key: number): number {
       (i) => state.builder(wallKey + rec.pieceMaterials[i]!),
       state.scratch,
     )
+    for (const h of rec.hubs) {
+      const [cx, cz] = hubMiddle(h)
+      if (cx >= minX && cx < maxX && cz >= minZ && cz < maxZ)
+        emitHub(h, state.builder(wallKey + rec.material))
+    }
     // Their solid spans hide what's behind (0116); not where the material lets light through.
     if (state.occluders)
       emitOccluder(rec.shape, rec.pieces, rec.count, minX, minZ, maxX, maxZ, (i) => {
@@ -2073,6 +2295,11 @@ export const compileStructure = defineSystem({
     for (const e of state.removedWalls) {
       const rec = state.walls.get(e)
       if (!rec) continue
+      // Walls it was joined to get square ends again.
+      for (const k of rec.endKeys) {
+        dropEnd(state, k, e)
+        for (const o of state.wallEnds.get(k) ?? []) state.dirtyWalls.add(o)
+      }
       markChunks(state, rec.chunks)
       queueContactNear(state, rec.chunks)
       for (const key of rec.chunks) state.chunks.get(key)?.walls.delete(e)
@@ -2141,9 +2368,12 @@ export const compileStructure = defineSystem({
           if (ticks[row]! > since) state.dirtySlabs.add(table.entities[row]! as Entity)
       }
     }
+    state.freshShapes.clear()
+    expandJoints(state)
     for (const e of state.dirtyWalls)
       if (world.isAlive(e) && world.has(e, Wall)) evaluateWall(state, e)
     state.dirtyWalls.clear()
+    state.freshShapes.clear()
     for (const e of state.dirtySlabs)
       if (world.isAlive(e) && (world.has(e, Floor) || world.has(e, Roof))) evaluateSlab(state, e)
     state.dirtySlabs.clear()

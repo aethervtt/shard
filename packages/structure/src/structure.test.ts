@@ -217,7 +217,7 @@ describe('structure on the shadow-stress fixture', () => {
     await r.dispose()
   })
 
-  it('a wall edit rebuilds exactly the chunks its old and new geometry overlap', {
+  it("a wall edit rebuilds the chunks its old and new geometry overlap, and only its old joints' walls besides", {
     timeout: timeout(60_000),
   }, async () => {
     const r = await rig(gpu, { shadows: false })
@@ -248,8 +248,32 @@ describe('structure on the shadow-stress fixture', () => {
       )
       for (const key of referenceChunks([ax * k, ay * k], [bx * k, by * k], half, 8))
         expected.add(key)
+      // Its own old and new chunks all rebuild.
+      const own = new Set(expected)
+      // Walls joined at its old ends lose the joint (their ends square again): they may rebuild too.
+      const at = (p: { x: number; y: number }, q: { x: number; y: number }) =>
+        Math.round(p.x * k * 1000) === Math.round(q.x * k * 1000) &&
+        Math.round(p.y * k * 1000) === Math.round(q.y * k * 1000)
+      for (const [j, w] of docs.walls.entries()) {
+        if (j === index) continue
+        if (![w.a, w.b].some((p) => at(p, old.a) || at(p, old.b))) continue
+        // Its joined ends are mitred: they reach up to half its thickness past its points.
+        const h = (w.thickness * k) / 2
+        const dx = (w.b.x - w.a.x) * k
+        const dy = (w.b.y - w.a.y) * k
+        const l = Math.hypot(dx, dy) || 1
+        for (const key of referenceChunks(
+          [w.a.x * k - (dx / l) * h, w.a.y * k - (dy / l) * h],
+          [w.b.x * k + (dx / l) * h, w.b.y * k + (dy / l) * h],
+          h,
+          8,
+        ))
+          expected.add(key)
+      }
       const rebuilt = new Set(state.last.dirtyChunks.map(([x, z]) => chunkKey(x, z)))
-      expect([...rebuilt].sort(), `edit ${i}`).toEqual([...expected].sort())
+      for (const key of own) expect(rebuilt.has(key), `edit ${i}: own chunk ${key}`).toBe(true)
+      for (const key of rebuilt)
+        expect(expected.has(key), `edit ${i}: unrelated chunk ${key}`).toBe(true)
       times.push(state.last.ms)
     }
     times.sort((a, b) => a - b)
