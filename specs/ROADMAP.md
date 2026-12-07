@@ -248,7 +248,7 @@ walls (0066) and groups (0067), then surface variation (0068), per-view visibili
 (0070), and interior lighting (0069). Cards (0076) add decks, interaction and extensible foil
 finishes alongside dice; they reuse the embedding, material and gesture foundations and do not
 depend on the structure or open-world work. Aether's build mode adds stretchable furniture (0136),
-shaped openings (0137) and the wall graph (0138).
+shaped openings (0137), the wall graph (0138) and stairs (0139).
 
 | Spec | Title | Status |
 |---|---|---|
@@ -274,6 +274,7 @@ shaped openings (0137) and the wall graph (0138).
 | [0136](0136-stretch-meshes.md) | Stretchable meshes (a 3D nine-slice: rigid caps, a middle that stretches, tiles or tiles then stretches; a size-keyed cache; a wedge primitive) | draft (built) |
 | [0137](0137-shaped-openings.md) | Shaped openings (round, segmental and pointed heads, archways and double doors from one outline; cut at the wall's top, never squashed) | draft (built) |
 | [0138](0138-wall-graph.md) | Wall graph: rooms as the faces of joined walls, and walls cut to meet cleanly (mitred L, flush T, X hubs) | draft (built) |
+| [0139](0139-stairs.md) | Parametric stairs (straight, L, U and spiral; landings; rails on open sides only, a U's well or solid core; walking height from the same layout) | draft (built) |
 | [0076](0076-cards.md) | Cards and decks (front/back art, sizes, masked extensible foil, instanced layouts, picking and optional tilt) | draft |
 | [0080](0080-audio-editor.md) | Embeddable audio editor (DOM panels, event/mixer/music authoring, isolated previews, host storage and Studio integration) | implemented |
 
