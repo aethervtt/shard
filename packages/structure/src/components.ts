@@ -1,5 +1,6 @@
 import { defineComponent, defineResource, defineTag, t } from '@aethervtt/shard-core'
 import { Transform } from '@aethervtt/shard-transform'
+import { OPENING_SHAPES } from './opening-shape'
 
 // Walls, openings and floors (0055), in world units (metres by convention). A host converts its
 // own coordinates with one fixed visual scale; game distance ("5 ft per square") never places
@@ -123,6 +124,23 @@ export const Opening = defineComponent(
     }),
     frameMaterial: t.handle('Material', {
       description: 'Frame and door leaf material. Empty uses the built-in wood (structure:frame).',
+    }),
+    shape: t.enum(OPENING_SHAPES, {
+      description:
+        'The head: rect (unset), round (a half circle), segmental (a flatter arc, rise ≤ half the width) or pointed (two arcs, rise ≥ half the width). One outline cuts the hole and shapes the reveal, the frame and the leaf or glass.',
+    }),
+    rise: t.f32({
+      min: 0,
+      unit: 'm',
+      description:
+        'Shaped heads: the head above the springline. Round ignores it (half the width); 0 takes the default for the shape.',
+    }),
+    leaves: t.i8({
+      default: 1,
+      min: 0,
+      max: 2,
+      description:
+        'Doors: one leaf, two that meet in the middle (each hinged at its own end), or 0 for an archway (a frame and no leaf).',
     }),
     hinge: t.enum(HINGES, { description: 'Doors: which end of the opening the leaf hangs from.' }),
     swing: t.enum(SWINGS, { description: 'Doors: which side of the wall the leaf opens toward.' }),

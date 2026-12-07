@@ -69,6 +69,8 @@ import {
   wallPieces,
 } from './geometry'
 import { acceptCutouts, curveDrawable, wallShape } from './model'
+import { clipLeft, leafPrism, type OpeningShapeKind } from './opening-shape'
+import { clipTop } from './panel'
 import { ShadowProxies } from './shadow-proxies'
 
 type MaterialRef = AssetRef<'Material'>
@@ -97,6 +99,8 @@ interface WallRecord {
   count: number
   /** Material key of each piece. */
   pieceMaterials: string[]
+  /** The openings its pieces were cut for, in `wallPieces` order (a piece's `source`). */
+  openingIds: Entity[]
   /** (group, chunk) keys its geometry overlaps. */
   chunks: Set<number>
   /** The Level it names (null: none), and the group it draws into (the ground level if the
@@ -145,8 +149,19 @@ interface OpeningRecord {
   hinge: 'start' | 'end'
   swing: 'left' | 'right'
   state: 'closed' | 'open' | 'locked'
+  /** The head's shape and rise (undefined: the shape's default). */
+  shape: OpeningShapeKind
+  rise: number | undefined
+  /** Doors: one leaf, or two meeting in the middle. */
+  leaves: number
   /** The door leaf or window pane. */
   leaf: Entity | null
+  /** A double door's second leaf, hinged at the other end. */
+  leaf2: Entity | null
+  /** The mesh key the leaves wear (shaped ones get their own outline; '' is the plain box). */
+  leafKey: string
+  /** Shaped openings: the frame width the panel really took (the leaf fits inside it). */
+  leafFrame: number
   /** How far open the leaf is (0 to 1), and where it's heading. */
   open: number
   target: number
@@ -266,6 +281,11 @@ export class StructureState {
   defaultMaterial: MaterialRef | undefined
   glassMaterial: MaterialRef | undefined
   leafMesh: AssetRef<'Mesh'> | undefined
+  /**
+   * Leaves and panes of shaped openings, by outline (shape, size, frame, leaf count), with how
+   * many openings wear each; the last one to let go frees it.
+   */
+  readonly shapedLeaves = new Map<string, { mesh: Mesh; ref: AssetRef<'Mesh'>; users: number }>()
   readonly removedWalls: Entity[] = []
   readonly removedSlabs: Entity[] = []
   readonly removedOpenings: Entity[] = []
@@ -663,6 +683,7 @@ function evaluateWall(state: StructureState, entity: Entity): void {
     pieces: [],
     count: 0,
     pieceMaterials: [],
+    openingIds: [],
     chunks: new Set(),
     level,
     group,
@@ -674,6 +695,7 @@ function evaluateWall(state: StructureState, entity: Entity): void {
   rec.level = level
   rec.group = group
   rec.count = wallPieces(shape, list, rec.pieces)
+  rec.openingIds = ids
   rec.pieceMaterials.length = rec.count
   for (let i = 0; i < rec.count; i++) {
     const p = rec.pieces[i]!
@@ -696,7 +718,11 @@ function evaluateWall(state: StructureState, entity: Entity): void {
     const r = state.openings.get(o)!
     // A leaf goes with its level when the level is despawned: grow a new one.
     if (r.leaf === null || !world.isAlive(r.leaf)) spawnLeaf(state, o, r)
-    else parentTo(state, r.leaf, group)
+    else {
+      parentTo(state, r.leaf, group)
+      parentTo(state, r.leaf2, group)
+    }
+    shapeLeaf(state, o)
     placeLeaf(state, o)
     dressLeaf(state, o)
   }
@@ -930,6 +956,8 @@ function forgetOpening(state: StructureState, entity: Entity): void {
   state.byWall.get(rec.wall)?.delete(entity)
   if (state.walls.has(rec.wall)) state.dirtyWalls.add(rec.wall)
   if (rec.leaf !== null && state.world.isAlive(rec.leaf)) state.world.despawn(rec.leaf)
+  if (rec.leaf2 !== null && state.world.isAlive(rec.leaf2)) state.world.despawn(rec.leaf2)
+  releaseLeafShape(state, rec.leafKey)
   state.openings.delete(entity)
   state.moving.delete(entity)
 }
@@ -941,6 +969,9 @@ function readOpening(state: StructureState, entity: Entity): void {
   const wall = (v.wall ?? -1) as Entity
   const frameMaterial = state.materialKey(v.frameMaterial as MaterialRef | null)
   const target = v.kind === 'door' && v.state === 'open' ? 1 : 0
+  const shape = (v.shape ?? 'rect') as OpeningShapeKind
+  const rise = v.rise > 0 ? v.rise : undefined
+  const leaves = v.kind !== 'door' ? 1 : v.leaves === 2 ? 2 : v.leaves === 0 ? 0 : 1
   let rec = state.openings.get(entity)
   if (!rec) {
     rec = {
@@ -956,7 +987,13 @@ function readOpening(state: StructureState, entity: Entity): void {
       hinge: v.hinge,
       swing: v.swing,
       state: v.state,
+      shape,
+      rise,
+      leaves,
       leaf: null,
+      leaf2: null,
+      leafKey: '',
+      leafFrame: 0,
       open: target,
       target,
     }
@@ -975,8 +1012,10 @@ function readOpening(state: StructureState, entity: Entity): void {
     rec.sill !== v.sill ||
     rec.frameWidth !== v.frameWidth ||
     rec.frameDepth !== v.frameDepth ||
-    rec.frameMaterial !== frameMaterial
-  const kindChanged = rec.kind !== v.kind
+    rec.frameMaterial !== frameMaterial ||
+    rec.shape !== shape ||
+    rec.rise !== rise
+  const kindChanged = rec.kind !== v.kind || rec.leaves !== leaves
   if (geometry) {
     state.dirtyWalls.add(rec.wall)
     if (rec.wall !== wall) {
@@ -994,13 +1033,18 @@ function readOpening(state: StructureState, entity: Entity): void {
   rec.frameWidth = v.frameWidth
   rec.frameDepth = v.frameDepth
   rec.frameMaterial = frameMaterial
+  rec.shape = shape
+  rec.rise = rise
+  rec.leaves = leaves
   const placement = geometry || rec.hinge !== v.hinge || rec.swing !== v.swing
   rec.hinge = v.hinge
   rec.swing = v.swing
   rec.state = v.state
   if (kindChanged) {
     if (rec.leaf !== null && world.isAlive(rec.leaf)) world.despawn(rec.leaf)
+    if (rec.leaf2 !== null && world.isAlive(rec.leaf2)) world.despawn(rec.leaf2)
     rec.leaf = null
+    rec.leaf2 = null
     spawnLeaf(state, entity, rec)
   } else if (placement) {
     placeLeaf(state, entity)
@@ -1025,6 +1069,18 @@ function hostSet(map: Map<Entity, Set<Entity>>, host: Entity): Set<Entity> {
 }
 
 function spawnLeaf(state: StructureState, opening: Entity, rec: OpeningRecord): void {
+  // An archway (a door with no leaves) has nothing to hang.
+  const arch = rec.kind === 'door' && rec.leaves === 0
+  rec.leaf = arch ? null : spawnOneLeaf(state, opening, rec)
+  rec.leaf2 = rec.kind === 'door' && rec.leaves === 2 ? spawnOneLeaf(state, opening, rec) : null
+  releaseLeafShape(state, rec.leafKey)
+  rec.leafKey = ''
+  shapeLeaf(state, opening)
+  placeLeaf(state, opening)
+  dressLeaf(state, opening)
+}
+
+function spawnOneLeaf(state: StructureState, opening: Entity, rec: OpeningRecord): Entity {
   const world = state.world
   const material = rec.kind === 'window' ? state.glassMaterial! : state.defaultMaterial!
   const leaf = world.spawn(
@@ -1043,9 +1099,75 @@ function spawnLeaf(state: StructureState, opening: Entity, rec: OpeningRecord): 
     world.add(leaf, Occluder, { mesh: state.leafMesh! })
   }
   if (state.cutawayWalls) world.add(leaf, Cutaway)
-  rec.leaf = leaf
-  placeLeaf(state, opening)
-  dressLeaf(state, opening)
+  return leaf
+}
+
+/**
+ * A shaped opening's leaves (or pane) wear its inset outline: a unit prism `placeLeaf` scales to
+ * the hole, one per (shape, size, frame, leaf count), shared. Rect ones keep the plain box. Runs
+ * on edits, not while swinging.
+ */
+function shapeLeaf(state: StructureState, opening: Entity): void {
+  const rec = state.openings.get(opening)
+  const world = state.world
+  if (!rec || rec.leaf === null || !world.isAlive(rec.leaf)) return
+  const wall = state.walls.get(rec.wall)
+  let key = ''
+  let mesh = state.leafMesh!
+  let piece: Piece | undefined
+  if (wall && rec.shape !== 'rect') {
+    for (let i = 0; i < wall.count; i++) {
+      const p = wall.pieces[i]!
+      if (p.panel !== null && !p.frame && wall.openingIds[p.source] === opening) piece = p
+    }
+  }
+  if (piece?.panel) {
+    const ow = piece.s1 - piece.s0
+    const oh = piece.y1 - piece.y0
+    const inner = piece.panel.inner
+    // The frame width the panel took: how far in its inset sits at the left jamb.
+    const fw = inner[0]!
+    rec.leafFrame = fw
+    const window = rec.kind === 'window'
+    const v0 = window ? fw : 0
+    const v1 = oh - fw
+    const double = rec.kind === 'door' && rec.leaves === 2
+    const u1 = double ? ow / 2 : ow - fw
+    const q = (x: number) => Math.round(x * 1000)
+    key = `${rec.shape}|${q(ow)}|${q(oh)}|${q(rec.height)}|${q(fw)}|${q(rec.rise ?? -1)}|${rec.kind}|${double ? 2 : 1}`
+    if (key !== rec.leafKey) {
+      let entry = state.shapedLeaves.get(key)
+      if (!entry) {
+        const cut = clipTop(inner, piece.panel.clip)
+        const poly = double ? clipLeft(cut, ow / 2) : cut
+        const made = Mesh.create(leafPrism(poly, fw, u1, v0, v1))
+        const ref = world.resource(Meshes).add(made, `structure:leaf/${key}`) as AssetRef<'Mesh'>
+        entry = { mesh: made, ref, users: 0 }
+        state.shapedLeaves.set(key, entry)
+      }
+      entry.users++
+      mesh = entry.ref
+    }
+  }
+  if (key === rec.leafKey) return
+  const old = rec.leafKey
+  rec.leafKey = key
+  for (const leaf of [rec.leaf, rec.leaf2]) {
+    if (leaf === null || !world.isAlive(leaf)) continue
+    world.set(leaf, Mesh3d, { mesh })
+    if (world.has(leaf, Occluder)) world.set(leaf, Occluder, { mesh })
+  }
+  releaseLeafShape(state, old)
+}
+
+/** Lets go of the shaped leaf mesh under `key` ('' is the shared box): the last user frees it. */
+function releaseLeafShape(state: StructureState, key: string): void {
+  if (key === '') return
+  const entry = state.shapedLeaves.get(key)
+  if (!entry || --entry.users > 0) return
+  state.shapedLeaves.delete(key)
+  state.world.tryResource(GpuAssetsResource)?.releaseMesh(entry.mesh)
+  state.world.resource(Meshes).delete(entry.ref.guid!)
 }
 
 const HALF_PI = Math.PI / 2
@@ -1060,9 +1182,15 @@ const chordB = new Float64Array(4)
 function placeLeaf(state: StructureState, opening: Entity): void {
   const rec = state.openings.get(opening)
   const world = state.world
-  if (!rec || rec.leaf === null || !world.isAlive(rec.leaf)) return
+  if (!rec) return
+  if (rec.leaf !== null && world.isAlive(rec.leaf)) placeOneLeaf(state, rec, rec.leaf, 0)
+  if (rec.leaf2 !== null && world.isAlive(rec.leaf2)) placeOneLeaf(state, rec, rec.leaf2, 1)
+}
+
+/** Leaf `which` (0, or 1 for a double door's second leaf, hung from the other end). */
+function placeOneLeaf(state: StructureState, rec: OpeningRecord, leaf: Entity, which: 0 | 1): void {
+  const world = state.world
   const wall = state.walls.get(rec.wall)
-  const leaf = rec.leaf
   const table = world.entityTable(leaf)
   const row = world.entityRow(leaf)
   const scale = table.column(Transform, 'scale') as Float32Array
@@ -1076,15 +1204,23 @@ function placeLeaf(state: StructureState, opening: Entity): void {
   const len = wallLength(s)
   const o0 = Math.max(0, Math.min(len, rec.offset))
   const o1 = Math.max(o0, Math.min(len, rec.offset + rec.width))
-  const fw = Math.max(0, Math.min(rec.frameWidth, (o1 - o0) / 2))
+  const shaped = rec.shape !== 'rect' && rec.leafKey !== ''
+  const fw = shaped ? rec.leafFrame : Math.max(0, Math.min(rec.frameWidth, (o1 - o0) / 2))
   const head = Math.min(s.height, rec.sill + rec.height)
   const bottom = rec.sill + (rec.kind === 'window' ? fw : 0)
   const height = Math.max(0, head - fw - bottom)
   const thick = rec.kind === 'window' ? Math.min(0.02, s.thickness * 0.2) : s.thickness * 0.4
-  const end = rec.kind === 'door' && rec.hinge === 'end'
-  // The leaf spans the chord between the opening's ends inside its frame (straight on a curve).
-  const p0 = pointAt(s.line, o0 + fw, chordA)
-  const p1 = pointAt(s.line, Math.max(o0 + fw, o1 - fw), chordB)
+  const double = rec.leaf2 !== null
+  // A double door's leaves each hang from their own end; a single one from its hinge.
+  const end = rec.kind === 'door' && (double ? which === 1 : rec.hinge === 'end')
+  // The leaf spans the chord between the opening's ends inside its frame (straight on a curve),
+  // half of it for each leaf of a double door.
+  const mid = (o0 + o1) / 2
+  // A hairline between a double door's leaves, so they read as two.
+  const a = double && which === 1 ? mid + 0.004 : o0 + fw
+  const b = double && which === 0 ? mid - 0.004 : Math.max(o0 + fw, o1 - fw)
+  const p0 = pointAt(s.line, a, chordA)
+  const p1 = pointAt(s.line, b, chordB)
   const cx = p1[0]! - p0[0]!
   const cz = p1[1]! - p0[1]!
   const width = Math.sqrt(cx * cx + cz * cz)
@@ -1116,11 +1252,14 @@ function placeLeaf(state: StructureState, opening: Entity): void {
 function dressLeaf(state: StructureState, opening: Entity): void {
   const rec = state.openings.get(opening)
   const world = state.world
-  if (rec?.kind !== 'door' || rec.leaf === null || !world.isAlive(rec.leaf)) return
+  if (rec?.kind !== 'door') return
   const material = state.materialRef(rec.frameMaterial || FRAME_KEY)
-  const current = world.get(rec.leaf, MeshMaterial).material as MaterialRef | null
-  if (current?.guid !== material.guid || current?.path !== material.path)
-    world.set(rec.leaf, MeshMaterial, { material })
+  for (const leaf of [rec.leaf, rec.leaf2]) {
+    if (leaf === null || !world.isAlive(leaf)) continue
+    const current = world.get(leaf, MeshMaterial).material as MaterialRef | null
+    if (current?.guid !== material.guid || current?.path !== material.path)
+      world.set(leaf, MeshMaterial, { material })
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1799,7 +1938,10 @@ function meshData(b: MeshBuilder): MeshData {
 function applyCutawayWalls(state: StructureState, on: boolean): void {
   state.cutawayWalls = on
   for (const [key, chunk] of state.chunks) if (chunk.walls.size > 0) state.dirtyChunks.add(key)
-  for (const rec of state.openings.values()) setTag(state, rec.leaf, Cutaway, on)
+  for (const rec of state.openings.values()) {
+    setTag(state, rec.leaf, Cutaway, on)
+    setTag(state, rec.leaf2, Cutaway, on)
+  }
 }
 
 /** Every chunk mesh goes, and every wall and slab is placed again (the chunk size changed). */
