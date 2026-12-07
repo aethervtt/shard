@@ -452,8 +452,7 @@ const packWord = new Uint32Array(packBytes.buffer)
 
 /** Linear RGBA (0–1) at `o` to rgba8, as unpack4x8unorm reads it. */
 function packRgba8(c: ArrayLike<number>, o: number): number {
-  for (let k = 0; k < 4; k++)
-    packBytes[k] = Math.round(Math.min(1, Math.max(0, c[o + k]!)) * 255)
+  for (let k = 0; k < 4; k++) packBytes[k] = Math.round(Math.min(1, Math.max(0, c[o + k]!)) * 255)
   return packWord[0]!
 }
 
