@@ -87,8 +87,6 @@ struct Styles {
   colors: array<vec4f, ${MAX_OUTLINE_STYLES}>,
   /** Per style: width in target pixels (x), occluded parts: 0 hide, 1 show, 2 dim (y). */
   params: array<vec4f, ${MAX_OUTLINE_STYLES}>,
-  /** Per style: the fill where something hides the surface (linear, straight alpha). */
-  fills: array<vec4f, ${MAX_OUTLINE_STYLES}>,
   /** Render size over target size (xy), to read the scene's depth. */
   scale: vec4f,
 }
@@ -171,28 +169,12 @@ fn mask_at(p: vec2i) -> vec4f {
 @fragment fn composite(@builtin(position) frag: vec4f) -> @location(0) vec4f {
   let p = vec2i(frag.xy);
   let c = textureLoad(source, p, 0);
-  let m = textureLoad(mask, p, 0);
-  // The fill: an outlined surface something hides, x-rayed at its style's fill.
-  var fill = vec4f(0.0);
-  if (m.x > 0.5) {
-    let f = styles.fills[u32(m.x) - 1u];
-    if (f.a > 0.0 && !seen_at(p, m)) {
-      var frgb = f.rgb;
-      @if(!SRGB_TARGET) { frgb = linear_to_srgb(frgb); }
-      fill = vec4f(frgb * f.a, f.a);
-    }
-  }
-  if (c.z < 0.5) {
-    if (fill.a <= 0.0) { discard; }
-    return fill;
-  }
+  if (c.z < 0.5) { discard; }
   let code = u32(c.z);
   let owner = f32(code >> 9u);
   let level = f32((code >> 5u) & 15u);
-  if (m.x > 0.5 && (m.z == owner || m.w > level || (m.w == level && m.y > c.w))) {
-    if (fill.a <= 0.0) { discard; }
-    return fill;
-  }
+  let m = textureLoad(mask, p, 0);
+  if (m.x > 0.5 && (m.z == owner || m.w > level || (m.w == level && m.y > c.w))) { discard; }
   let style = (code >> 1u) & 15u;
   let params = styles.params[style];
   let d = distance(frag.xy, c.xy);
@@ -200,12 +182,43 @@ fn mask_at(p: vec2i) -> vec4f {
   if ((code & 1u) == 0u && params.y > 1.5) { a *= 0.35; }
   let color = styles.colors[style];
   a *= color.a;
-  if (a <= 0.0) {
-    if (fill.a <= 0.0) { discard; }
-    return fill;
-  }
+  if (a <= 0.0) { discard; }
   var rgb = color.rgb;
   @if(!SRGB_TARGET) { rgb = linear_to_srgb(rgb); }
+  return vec4f(rgb * a, a);
+}
+
+@if(FILL) @fragment fn composite_fill(@builtin(position) frag: vec4f) -> @location(0) vec4f {
+  // The composite with fills (FILL, while a style has one): an outlined surface something hides
+  // is filled with its style's fill (rgba8 in the bits of params.z), and the ring draws over it.
+  let p = vec2i(frag.xy);
+  let c = textureLoad(source, p, 0);
+  let m = textureLoad(mask, p, 0);
+  var fill = vec4f(0.0);
+  if (m.x > 0.5 && !seen_at(p, m)) {
+    let f = unpack4x8unorm(bitcast<u32>(styles.params[u32(m.x) - 1u].z));
+    var frgb = f.rgb;
+    @if(!SRGB_TARGET) { frgb = linear_to_srgb(frgb); }
+    fill = vec4f(frgb * f.a, f.a);
+  }
+  var a = 0.0;
+  var rgb = vec3f(0.0);
+  if (c.z >= 0.5) {
+    let code = u32(c.z);
+    let owner = f32(code >> 9u);
+    let level = f32((code >> 5u) & 15u);
+    if (!(m.x > 0.5 && (m.z == owner || m.w > level || (m.w == level && m.y > c.w)))) {
+      let style = (code >> 1u) & 15u;
+      let params = styles.params[style];
+      a = clamp(params.x + 0.5 - distance(frag.xy, c.xy), 0.0, 1.0);
+      if ((code & 1u) == 0u && params.y > 1.5) { a *= 0.35; }
+      let color = styles.colors[style];
+      a *= color.a;
+      rgb = color.rgb;
+      @if(!SRGB_TARGET) { rgb = linear_to_srgb(rgb); }
+    }
+  }
+  if (a <= 0.0 && fill.a <= 0.0) { discard; }
   // The ring over the fill.
   return vec4f(rgb * a, a) + fill * (1.0 - a);
 }`,
@@ -216,7 +229,8 @@ interface Style {
   color: [number, number, number, number]
   width: number
   occluded: number
-  fill: [number, number, number, number]
+  /** The fill where hidden, rgba8 (0: none). */
+  fill: number
 }
 
 /** A view's outlines this frame: the mask's draws and the styles they use. */
@@ -225,10 +239,14 @@ export interface OutlineView {
   camera: Entity
   draws: DrawList
   styles: Style[]
+  /** Whether a style fills what's hidden: the composite takes its FILL variant. */
+  fill: boolean
   /** Outlined entities (renderables) drawn. */
   count: number
   /** The style uniforms: colors, then params, then the scale. */
   data: Float32Array
+  /** `data`'s words, for the packed fills. */
+  bits: Uint32Array
   textures: OutlineTextures | undefined
 }
 
@@ -247,7 +265,7 @@ export const OutlineViews = defineResource<Map<string, OutlineView>>('render/Out
   init: () => new Map(),
 })
 
-const STYLE_FLOATS = MAX_OUTLINE_STYLES * 12 + 4
+const STYLE_FLOATS = MAX_OUTLINE_STYLES * 8 + 4
 /** Owners the mask tells apart: owner + 1 rides in 15 bits of the seeds' code. */
 const MAX_OWNERS = 32766
 
@@ -398,17 +416,14 @@ function styleOf(
   c: number,
   width: number,
   occluded: number,
-  fill: ArrayLike<number>,
+  fill: number,
 ): number {
   for (let i = 0; i < styles.length; i++) {
     const s = styles[i]!
     if (
       s.width === width &&
       s.occluded === occluded &&
-      s.fill[0] === fill[c] &&
-      s.fill[1] === fill[c + 1] &&
-      s.fill[2] === fill[c + 2] &&
-      s.fill[3] === fill[c + 3] &&
+      s.fill === fill &&
       s.color[0] === color[c] &&
       s.color[1] === color[c + 1] &&
       s.color[2] === color[c + 2] &&
@@ -420,10 +435,10 @@ function styleOf(
   if (styles.length >= MAX_OUTLINE_STYLES) return MAX_OUTLINE_STYLES - 1
   // Styles are reused from frame to frame: `styles` only shrinks its length.
   const i = styles.length
-  pool[i] ??= { color: [0, 0, 0, 0], width: 0, occluded: 0, fill: [0, 0, 0, 0] }
+  pool[i] ??= { color: [0, 0, 0, 0], width: 0, occluded: 0, fill: 0 }
   const s = pool[i]
   for (let k = 0; k < 4; k++) s.color[k] = color[c + k]!
-  for (let k = 0; k < 4; k++) s.fill[k] = fill[c + k]!
+  s.fill = fill
   s.width = width
   s.occluded = occluded
   styles.push(s)
@@ -431,6 +446,16 @@ function styleOf(
 }
 
 const ascending = (a: number, b: number) => a - b
+
+const packBytes = new Uint8Array(4)
+const packWord = new Uint32Array(packBytes.buffer)
+
+/** Linear RGBA (0–1) at `o` to rgba8, as unpack4x8unorm reads it. */
+function packRgba8(c: ArrayLike<number>, o: number): number {
+  for (let k = 0; k < 4; k++)
+    packBytes[k] = Math.round(Math.min(1, Math.max(0, c[o + k]!)) * 255)
+  return packWord[0]!
+}
 
 /**
  * Settles which Outline each renderable takes, then gathers each camera view's outlined
@@ -482,7 +507,10 @@ export const queueOutlines = defineSystem({
       const fill = table.column(Outline, 'fill')
       const priority = table.column(Outline, 'priority')
       for (let row = 0; row < table.count; row++) {
-        const style = styleOf(styles, pool, color, row * 4, width[row]!, occluded[row]!, fill)
+        const f = row * 4
+        // An rgba8 fill, 0 when its alpha is.
+        const fillBits = fill[f + 3]! > 0 ? packRgba8(fill, f) : 0
+        const style = styleOf(styles, pool, color, f, width[row]!, occluded[row]!, fillBits)
         const p = priority[row]!
         const level = Math.min(priorities.indexOf(p), MAX_OUTLINE_PRIORITIES - 1)
         owner = owner >= MAX_OWNERS ? 1 : owner + 1
@@ -505,13 +533,16 @@ export const queueOutlines = defineSystem({
       if (!cam) continue
       let ov = views.get(view.name)
       if (!ov) {
+        const data = new Float32Array(STYLE_FLOATS)
         ov = {
           view: view.name,
           camera: cam.entity,
           draws: createDrawList(),
           styles,
+          fill: false,
           count: 0,
-          data: new Float32Array(STYLE_FLOATS),
+          data,
+          bits: new Uint32Array(data.buffer),
           textures: undefined,
         }
         views.set(view.name, ov)
@@ -531,15 +562,18 @@ export const queueOutlines = defineSystem({
       const d = ov.data
       d.fill(0)
       const ratio = outlinePixelRatio(cam)
+      const bits = ov.bits
+      ov.fill = false
       for (let i = 0; i < styles.length; i++) {
         const s = styles[i]!
         d.set(s.color, i * 4)
         d[MAX_OUTLINE_STYLES * 4 + i * 4] = s.width * ratio
         d[MAX_OUTLINE_STYLES * 4 + i * 4 + 1] = s.occluded
-        d.set(s.fill, MAX_OUTLINE_STYLES * 8 + i * 4)
+        bits[MAX_OUTLINE_STYLES * 4 + i * 4 + 2] = s.fill
+        if (s.fill !== 0) ov.fill = true
       }
-      d[MAX_OUTLINE_STYLES * 12] = cam.pixelPerfect ? 1 : cam.width / Math.max(1, cam.displayWidth)
-      d[MAX_OUTLINE_STYLES * 12 + 1] = cam.pixelPerfect
+      d[MAX_OUTLINE_STYLES * 8] = cam.pixelPerfect ? 1 : cam.width / Math.max(1, cam.displayWidth)
+      d[MAX_OUTLINE_STYLES * 8 + 1] = cam.pixelPerfect
         ? 1
         : cam.height / Math.max(1, cam.displayHeight)
     }
@@ -705,14 +739,15 @@ function outlineNode(world: World): NodeDescriptor {
         [{ format: 'rgba32float' }],
         { SRGB_TARGET: srgb },
       )
+      // Fills (Outline.fill) take a variant of their own; without one the composite is as it was.
       const composite = cache.render(
         ctx,
-        `outline/composite/${target.format}`,
+        `outline/composite/${target.format}${ov.fill ? '/fill' : ''}`,
         'shard::outline::post',
-        'composite',
+        ov.fill ? 'composite_fill' : 'composite',
         [layout],
         [{ format: target.format, blend: PREMULTIPLIED }],
-        { SRGB_TARGET: srgb },
+        ov.fill ? { SRGB_TARGET: srgb, FILL: true } : { SRGB_TARGET: srgb },
       )
       if (!mask || !seed || !flood || !composite) return
       // 1. The mask.
@@ -841,7 +876,7 @@ export function describeOutlines(world: World) {
         color: [...s.color],
         width: s.width,
         occluded: OUTLINE_OCCLUSION[s.occluded],
-        fill: [...s.fill],
+        fill: s.fill,
       })),
     }
   }

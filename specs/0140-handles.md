@@ -87,8 +87,10 @@ light and a fresnel rim, divided by the view's exposure so the scene's brightnes
 Hover grows a handle by 16% and brightens it, active by 12%; both ease over about 70 ms. Disabled
 handles draw desaturated at the same size and are never hit. A new id pops in over 0.28 s.
 
-`Outline.fill` (new): where something hides an outlined surface, its silhouette is filled with the
-outline colour at this opacity, an x-ray. 0, the default, keeps 0057's behaviour.
+`Outline.fill` (new, linear RGBA): where something hides an outlined surface, its silhouette is
+filled with this colour at its alpha, an x-ray. Alpha 0, the default, keeps 0057's behaviour. The
+fill rides packed (rgba8) in the style's spare parameter, and only a view with a filled style draws
+the composite's `FILL` variant, so the outline WGSL without fills is byte-identical to before.
 
 ### Hit testing
 
