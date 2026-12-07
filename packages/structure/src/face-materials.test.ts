@@ -43,7 +43,10 @@ function faces(r: Rig): Map<string, Record<string, number>> {
     const p = m.positions
     const idx = m.indices!
     let rec = out.get(guid)
-    if (!rec) out.set(guid, (rec = {}))
+    if (!rec) {
+      rec = {}
+      out.set(guid, rec)
+    }
     for (let t = 0; t < idx.length; t += 3) {
       const [a, b, c] = [idx[t]! * 3, idx[t + 1]! * 3, idx[t + 2]! * 3]
       const ux = p[b]! - p[a]!
