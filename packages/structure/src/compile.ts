@@ -301,6 +301,11 @@ export class StructureState {
   readonly dirtyWalls = new Set<Entity>()
   /** Walls by the joint key of each of their ends (group and point, to the millimetre). */
   readonly wallEnds = new Map<string, Set<Entity>>()
+  /**
+   * Walls' shapes and groups from their components, made once per compile pass: the end index,
+   * the joints (which read neighbours') and evaluation share them. Null: no Wall.
+   */
+  readonly freshShapes = new Map<Entity, { shape: WallShape; group: Entity } | null>()
   readonly dirtySlabs = new Set<Entity>()
   readonly dirtyChunks = new Set<number>()
   /** (group, chunk) keys whose contact mesh alone rebuilds. */
@@ -653,6 +658,23 @@ function parentTo(state: StructureState, leaf: Entity | null, group: Entity): vo
   if (world.tryGet(leaf, ChildOf)?.parent !== group) world.add(leaf, ChildOf, { parent: group })
 }
 
+/** A wall's shape and group from its component, once per compile pass (null: no Wall). */
+function freshShape(
+  state: StructureState,
+  entity: Entity,
+): { shape: WallShape; group: Entity } | null {
+  let fresh = state.freshShapes.get(entity)
+  if (fresh === undefined) {
+    const v = state.world.tryGet(entity, Wall)
+    if (v) {
+      const group = state.groupOf((v.level ?? null) as Entity | null, entity)
+      fresh = { shape: wallShape(v, state.baseOf(group), state.curveTolerance), group }
+    } else fresh = null
+    state.freshShapes.set(entity, fresh)
+  }
+  return fresh
+}
+
 /** A wall end's joint key: its group and point, to the millimetre. */
 function endKey(group: Entity, x: number, z: number): string {
   return `${group}|${Math.round(x * 1000)}|${Math.round(z * 1000)}`
@@ -671,10 +693,10 @@ function hubMiddle(h: Hub): [number, number] {
 
 /** The joint keys a wall's component puts its ends at (null when it has no Wall). */
 function freshEndKeys(state: StructureState, entity: Entity): [string, string] | null {
-  const v = state.world.tryGet(entity, Wall)
-  if (!v) return null
-  const group = state.groupOf((v.level ?? null) as Entity | null, entity)
-  return [endKey(group, v.a[0]!, v.a[1]!), endKey(group, v.b[0]!, v.b[1]!)]
+  const fresh = freshShape(state, entity)
+  if (!fresh) return null
+  const s = fresh.shape
+  return [endKey(fresh.group, s.ax, s.az), endKey(fresh.group, s.bx, s.bz)]
 }
 
 /** Takes a wall off a joint key, and the key off the index once no wall ends there. */
@@ -724,7 +746,6 @@ function joinEnds(
   shape: WallShape,
   keys: [string, string],
 ): Hub[] {
-  const world = state.world
   const hubs: Hub[] = []
   shape.trimStart = null
   shape.trimEnd = null
@@ -760,10 +781,8 @@ function joinEnds(
     ]
     for (const o of set) {
       if (o === entity) continue
-      const v = world.tryGet(o, Wall)
-      if (!v) continue
-      const level = (v.level ?? null) as Entity | null
-      const other = wallShape(v, state.baseOf(state.groupOf(level, o)), state.curveTolerance)
+      const other = freshShape(state, o)?.shape
+      if (!other) continue
       const y0 = other.elevation
       const y1 = other.elevation + other.height
       if (y1 <= own.y0 + 1e-6 || y0 >= own.y1 - 1e-6) continue
@@ -850,7 +869,7 @@ function evaluateWall(state: StructureState, entity: Entity): void {
   }
   const level = (value.level ?? null) as Entity | null
   const group = state.groupOf(level, entity)
-  const shape = wallShape(value, state.baseOf(group), state.curveTolerance)
+  const shape = freshShape(state, entity)!.shape
   if (!checkCurve(state, entity, value, shape)) {
     state.walls.delete(entity)
     return
@@ -2349,10 +2368,12 @@ export const compileStructure = defineSystem({
           if (ticks[row]! > since) state.dirtySlabs.add(table.entities[row]! as Entity)
       }
     }
+    state.freshShapes.clear()
     expandJoints(state)
     for (const e of state.dirtyWalls)
       if (world.isAlive(e) && world.has(e, Wall)) evaluateWall(state, e)
     state.dirtyWalls.clear()
+    state.freshShapes.clear()
     for (const e of state.dirtySlabs)
       if (world.isAlive(e) && (world.has(e, Floor) || world.has(e, Roof))) evaluateSlab(state, e)
     state.dirtySlabs.clear()
