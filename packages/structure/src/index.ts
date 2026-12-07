@@ -78,6 +78,7 @@ export {
   sampleWall,
   type WallCurve,
 } from './curve'
+export { type GraphEdge, type WallFace, wallFaces } from './faces'
 export {
   ClipScratch,
   chunkKey,
@@ -136,6 +137,7 @@ export {
   skyAt,
   updateInterior,
 } from './interior-plugin'
+export { type Joint, type JointArm, wallJoint } from './joints'
 export {
   acceptCutouts,
   type CutoutModel,
