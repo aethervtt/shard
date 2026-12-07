@@ -83,7 +83,10 @@ function findRooms(state: StructureState, view: WallViewState): void {
   const byGroup = new Map<Entity, Entity[]>()
   for (const [e, rec] of state.walls) {
     let list = byGroup.get(rec.group)
-    if (!list) byGroup.set(rec.group, (list = []))
+    if (!list) {
+      list = []
+      byGroup.set(rec.group, list)
+    }
     list.push(e)
   }
   for (const [group, walls] of byGroup) {
