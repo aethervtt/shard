@@ -26,6 +26,7 @@ export {
   plane,
   sphere,
   torus,
+  wedge,
 } from './primitives'
 export {
   buildProxy,
@@ -47,6 +48,19 @@ export {
   weldMesh,
 } from './simplify'
 export { catmullRom, sampleCatmullRom } from './spline'
+export {
+  type AxisLayout,
+  meshBounds,
+  STRETCH_MODES,
+  type StretchAxis,
+  StretchCache,
+  type StretchMode,
+  type StretchSpec,
+  stretchLayout,
+  stretchMesh,
+  stretchPoint,
+  stretchSize,
+} from './stretch'
 export {
   type LeafCardOptions,
   leafCards,
