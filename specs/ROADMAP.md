@@ -248,7 +248,7 @@ walls (0066) and groups (0067), then surface variation (0068), per-view visibili
 (0070), and interior lighting (0069). Cards (0076) add decks, interaction and extensible foil
 finishes alongside dice; they reuse the embedding, material and gesture foundations and do not
 depend on the structure or open-world work. Aether's build mode adds stretchable furniture (0136),
-shaped openings (0137) and the wall graph (0138).
+shaped openings (0137), the wall graph (0138) and stairs (0139).
 
 | Spec | Title | Status |
 |---|---|---|
