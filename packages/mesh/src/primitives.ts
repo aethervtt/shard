@@ -380,3 +380,73 @@ export function bevelBox(
   }
   return b.build()
 }
+
+/**
+ * A wedge (a ramp): the box of the same extents with its top sloping from the bottom edge at −x up
+ * to the top edge at +x. Flat faces; each face's UVs are its planar projection, in metres over the
+ * extents like `box`.
+ */
+export function wedge(options: { x?: number; y?: number; z?: number } = {}): Mesh {
+  const hx = (options.x ?? 1) / 2
+  const hy = (options.y ?? 1) / 2
+  const hz = (options.z ?? 1) / 2
+  const b = new Builder()
+  const ext = [2 * hx || 1, 2 * hy || 1, 2 * hz || 1]
+  const face = (pts: readonly (readonly number[])[], n: readonly number[]) => {
+    // Project onto the two axes the face spans most.
+    const ax = Math.abs(n[0]!)
+    const ay = Math.abs(n[1]!)
+    const az = Math.abs(n[2]!)
+    const u = ay >= ax && ay >= az ? 0 : ax >= az ? 2 : 0
+    const v = ay >= ax && ay >= az ? 2 : 1
+    const first = b.positions.length / 3
+    for (const p of pts) b.vertex(p, n, [p[u]! / ext[u]! + 0.5, p[v]! / ext[v]! + 0.5])
+    for (let i = 1; i + 1 < pts.length; i++) b.triangle(first, first + i, first + i + 1)
+  }
+  const sl = Math.sqrt(4 * hx * hx + 4 * hy * hy) || 1
+  // Points listed counter-clockwise seen from outside.
+  face(
+    [
+      [-hx, -hy, -hz],
+      [hx, -hy, -hz],
+      [hx, -hy, hz],
+      [-hx, -hy, hz],
+    ],
+    [0, -1, 0],
+  )
+  face(
+    [
+      [hx, -hy, hz],
+      [hx, -hy, -hz],
+      [hx, hy, -hz],
+      [hx, hy, hz],
+    ],
+    [1, 0, 0],
+  )
+  face(
+    [
+      [-hx, -hy, -hz],
+      [-hx, -hy, hz],
+      [hx, hy, hz],
+      [hx, hy, -hz],
+    ],
+    [(-2 * hy) / sl, (2 * hx) / sl, 0],
+  )
+  face(
+    [
+      [-hx, -hy, hz],
+      [hx, -hy, hz],
+      [hx, hy, hz],
+    ],
+    [0, 0, 1],
+  )
+  face(
+    [
+      [hx, -hy, -hz],
+      [-hx, -hy, -hz],
+      [hx, hy, -hz],
+    ],
+    [0, 0, -1],
+  )
+  return b.build()
+}

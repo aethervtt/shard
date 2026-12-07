@@ -26,6 +26,7 @@ export {
   plane,
   sphere,
   torus,
+  wedge,
 } from './primitives'
 export {
   buildProxy,
