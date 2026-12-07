@@ -6,9 +6,9 @@ and the examples are not.
 
 ## 0.6.0 — unreleased
 
-Everything merged since 0.5.1. Ten packages are new on npm: `characters`, `hlod`, `nature`
-(experimental), `partition`, `ragdoll`, `sky`, `vehicle`, `water`, `weather` and `wind` (each under
-`@aethervtt/shard-`).
+Everything merged since 0.5.1. Eleven packages are new on npm: `characters`, `handles`, `hlod`,
+`nature` (experimental), `partition`, `ragdoll`, `sky`, `vehicle`, `water`, `weather` and `wind`
+(each under `@aethervtt/shard-`).
 
 Changes that can break existing projects:
 
@@ -30,6 +30,19 @@ Building (Aether's build mode):
 - Wall graph (0138): `wallFaces` finds the rooms of joined walls, `wallJoint` cuts their ends.
 - Parametric stairs (0139): straight, L, U and spiral, with rails on open sides only. Pure
   geometry: no `Stairs` component, colliders or nav yet.
+- Handles (0140, `@aethervtt/shard-handles`): arrows, double arrows, a move cross, a round button
+  and turn rings, the same size on screen at any zoom, faint behind walls, drawn by
+  `Handles.draw` and hit-tested (`hitHandles`, 44 px targets) and dragged (`dragHandle`: along an
+  axis, in a plane, or about a normal) from the same list. Labels stay DOM.
+- `Outline.fill`: where something hides an outlined surface, its silhouette fills with this colour,
+  an x-ray. Outlines without one link the same WGSL as before.
+- Part outlines (0141): an `Outline` on a `Wall`, `Opening`, `Floor` or `Roof` rings that part
+  alone; `structurePartMesh` gives its geometry.
+- A material per wall face (0142): `Wall.leftMaterial` and `Wall.rightMaterial` paint one side;
+  tops, ends and reveals keep `material`.
+- Walls up, cutaway or down (0143): `WallView` on a camera cuts the walls in front of the rooms to a
+  low height as the camera orbits; `KeepWallUp` keeps one standing. Drawing only: colliders, nav
+  and sight use the real walls.
 
 Worlds:
 
@@ -61,7 +74,8 @@ Tools:
 - `UiTextInput.password`; sharp UI on PixelPerfect cameras.
 
 Fixes: `collect()` no longer frees assets live entities draw; the wheel no longer reaches gestures
-while the UI has the pointer.
+while the UI has the pointer; a wall shorter than an opening's sill no longer draws a piece taller
+than itself.
 
 ## 0.5.1 — 2026-10-31
 
