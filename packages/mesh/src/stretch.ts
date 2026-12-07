@@ -71,16 +71,13 @@ export function meshBounds(mesh: MeshData): Float64Array {
   return out
 }
 
-function badSpec(message: string, hint: string): ShardError {
-  return new ShardError('mesh/bad-stretch', message, { hint })
-}
-
 /** The size an axis really takes for `size`: clamped to min/max, whole copies for `tile`. */
 function axisSize(ax: StretchAxis, c: number, lo: number, hi: number, size: number): number {
   if (ax.cut[0] > ax.cut[1]) {
-    throw badSpec(
+    throw new ShardError(
+      'mesh/bad-stretch',
       `Stretch cut on ${AXES[c]} runs backwards: [${ax.cut[0]}, ${ax.cut[1]}]`,
-      'cut: [a, b] with a ≤ b, in mesh space.',
+      { hint: 'cut: [a, b] with a ≤ b, in mesh space.' },
     )
   }
   const a = Math.max(lo, Math.min(hi, ax.cut[0]))

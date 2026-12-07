@@ -214,6 +214,7 @@ Every engine error is a `ShardError` with one of these codes.
 | `mesh/bad-lod` | @aethervtt/shard-mesh | lods: [0.5, 0.2] keeps about half, then a fifth, of the triangles. |
 | `mesh/bad-proxy` | @aethervtt/shard-mesh | levelSizes starts with 0 and increases. |
 | `mesh/bad-shape` | @aethervtt/shard-mesh | curve: [x0, y0, z0, x1, y1, z1, …]. |
+| `mesh/bad-stretch` | @aethervtt/shard-mesh | cut: [a, b] with a ≤ b, in mesh space. |
 | `mesh/invalid` | @aethervtt/shard-mesh | positions/normals: 3 per vertex, uvs/uvs1: 2, colors/tangents/joints/weights: 4; indices must be < vertex count. |
 | `mesh/invalid-artifact` | @aethervtt/shard-mesh | Re-import the source (`shard import --force`). |
 | `mesh/not-gpu` | @aethervtt/shard-mesh | Change a CPU mesh with update(). |
