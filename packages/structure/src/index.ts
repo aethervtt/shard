@@ -155,4 +155,19 @@ export {
   type WallModel,
   wallShape,
 } from './model'
+export {
+  ARC_SEGMENTS,
+  clipLeft,
+  defaultRise,
+  effectiveRise,
+  insetOutline,
+  leafPrism,
+  OPENING_SHAPES,
+  type OpeningProblem,
+  type OpeningShapeKind,
+  type OpeningSpan,
+  openingFit,
+  openingOutline,
+} from './opening-shape'
+export { clipTop, emitPanel, emitPanelFrame, type PanelShape } from './panel'
 export { structurePlugin } from './plugin'

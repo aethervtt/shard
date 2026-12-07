@@ -1,5 +1,7 @@
 import { polygon } from '@aethervtt/shard-core'
 import { type Centerline, pointAt } from './curve'
+import { defaultRise, insetOutline, type OpeningShapeKind, openingOutline } from './opening-shape'
+import { emitPanel, emitPanelFrame, type PanelShape } from './panel'
 
 // Structure geometry (0055, 0066), as pure functions over plain numbers: walls split around their
 // openings, door and window frames, floors, and every piece clipped to the chunk squares it lies
@@ -37,6 +39,10 @@ export interface OpeningShape {
   sill: number
   frameWidth: number
   frameDepth: number
+  /** The head's shape (default rect): round, segmental and pointed cut a shaped hole. */
+  shape?: OpeningShapeKind
+  /** Shaped heads: the head's height above the springline (effectiveRise clamps it). */
+  rise?: number
 }
 
 /**
@@ -57,6 +63,12 @@ export interface Piece {
   frame: boolean
   /** Index of the opening (in the list passed to `wallPieces`) this piece frames; -1 for wall. */
   source: number
+  /**
+   * A shaped opening's panel (its box minus the hole), or its frame when `frame`: drawn from the
+   * outline, not as a box. Null for every other piece. Solid-wall consumers (blockers, occluders)
+   * skip panels, so a shaped hole blocks like its bounding box.
+   */
+  panel: PanelShape | null
 }
 
 /** Length of a wall's centreline (its arc length when curved). */
@@ -75,13 +87,15 @@ function piece(
   bottom: boolean,
   frame: boolean,
   source = -1,
+  panel: PanelShape | null = null,
 ): number {
   if (s1 - s0 <= 1e-9 || y1 - y0 <= 1e-9) return n
   let p = out[n]
   if (!p) {
-    p = { s0, s1, y0, y1, half, capStart: true, capEnd: true, bottom, frame, source }
+    p = { s0, s1, y0, y1, half, capStart: true, capEnd: true, bottom, frame, source, panel }
     out[n] = p
   } else {
+    p.panel = panel
     p.source = source
     p.s0 = s0
     p.s1 = s1
@@ -139,14 +153,37 @@ export function wallPieces(
       out[below]!.capStart = o0 === 0
       out[below]!.capEnd = o1 === length
     }
+    const shaped = o.shape !== undefined && o.shape !== 'rect' && head - sill > 1e-9
     const above = n
-    n = piece(out, n, o0, o1, head, top, half, true, false)
+    // Over a shaped hole the panel draws the head's underside: the box above has none.
+    n = piece(out, n, o0, o1, head, top, half, !shaped, false)
     if (n > above) {
       out[above]!.capStart = o0 === 0
       out[above]!.capEnd = o1 === length
     }
     const fw = Math.min(o.frameWidth, (o1 - o0) / 2, head - sill)
-    if (fw > 1e-9) {
+    if (shaped) {
+      const ow = o1 - o0
+      const oh = head - sill
+      // The whole shape, cut (not squashed) where the wall's top stops it.
+      const full = Math.max(oh, o.height)
+      const outline = openingOutline(o.shape!, ow, full, o.rise ?? defaultRise(o.shape!, ow))
+      // Keep the frame thinner than the hole, so the inset outline stays a polygon.
+      const fws = Math.max(0, Math.min(o.frameWidth, ow / 2 - 0.01, full / 2 - 0.01))
+      const door = o.kind === 'door'
+      const panel: PanelShape = {
+        outline,
+        inner: insetOutline(outline, fws, door ? 0 : fws),
+        open: door,
+        frameDepth: Math.max(0, o.frameDepth),
+        clip: full > oh + 1e-9 ? oh : Number.POSITIVE_INFINITY,
+      }
+      n = piece(out, n, o0, o1, sill, head, half, false, false, i, panel)
+      if (fws > 1e-9) {
+        const fh = half + Math.max(0, o.frameDepth)
+        n = piece(out, n, o0, o1, sill, head, fh, false, true, i, panel)
+      }
+    } else if (fw > 1e-9) {
       const fh = half + Math.max(0, o.frameDepth)
       n = piece(out, n, o0, o0 + fw, sill, head, fh, false, true, i)
       n = piece(out, n, o1 - fw, o1, sill, head, fh, false, true, i)
@@ -519,6 +556,15 @@ export function emitWall(
   for (let i = 0; i < count; i++) {
     const p = pieces[i]!
     const m = builder(i)
+    if (p.panel) {
+      // A panel isn't clipped: the chunk holding its middle draws all of it.
+      pointAt(line, (p.s0 + p.s1) / 2, at)
+      if (at[0]! < minX || at[0]! >= maxX || at[1]! < minZ || at[1]! >= maxZ) continue
+      if (p.frame) emitPanelFrame(w, p, p.panel, m)
+      else emitPanel(w, p, p.panel, m)
+      any = true
+      continue
+    }
     const bounds = strip(line, p, s)
     for (let q = 0; q + 1 < bounds; q++) {
       quad(line, p, q, bounds - 1, s)
@@ -1363,7 +1409,7 @@ export function emitOccluder(
   if (line.length < 1e-6) return
   for (let i = 0; i < count; i++) {
     const p = pieces[i]!
-    if (p.frame || p.y1 <= p.y0) continue
+    if (p.frame || p.panel || p.y1 <= p.y0) continue
     const b = builder(i)
     if (!b) continue
     // The centreline from s0 to s1: its samples in between, and the two ends.

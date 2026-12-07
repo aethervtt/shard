@@ -2356,6 +2356,9 @@ A door or window cut into a wall.
 | `frameWidth` | number | `0.08` | ≥ 0, m | Width of the frame around the hole. |
 | `frameDepth` | number | `0.04` | ≥ 0, m | How far the frame stands out from each face of the wall. |
 | `frameMaterial` | null or Material ref | `null` |  | Frame and door leaf material. Empty uses the built-in wood (structure:frame). |
+| `shape` | `"rect"` \| `"round"` \| `"segmental"` \| `"pointed"` | `"rect"` |  | The head: rect (unset), round (a half circle), segmental (a flatter arc, rise ≤ half the width) or pointed (two arcs, rise ≥ half the width). One outline cuts the hole and shapes the reveal, the frame and the leaf or glass. |
+| `rise` | number | `0` | ≥ 0, m | Shaped heads: the head above the springline. Round ignores it (half the width); 0 takes the default for the shape. |
+| `leaves` | integer | `1` | ≥ 0, ≤ 2 | Doors: one leaf, two that meet in the middle (each hinged at its own end), or 0 for an archway (a frame and no leaf). |
 | `hinge` | `"start"` \| `"end"` | `"start"` |  | Doors: which end of the opening the leaf hangs from. |
 | `swing` | `"left"` \| `"right"` | `"left"` |  | Doors: which side of the wall the leaf opens toward. |
 | `state` | `"closed"` \| `"open"` \| `"locked"` | `"closed"` |  | Doors: a change swings the leaf and rebuilds no geometry. |

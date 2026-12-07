@@ -77,7 +77,7 @@ export function wallBlockers(
   const line = wall.shape.line
   for (let i = 0; i < wall.count; i++) {
     const p = wall.pieces[i]!
-    if (p.frame) continue
+    if (p.frame || p.panel) continue
     if (!cut || cut.length === 0) {
       stripShapes(line, p.s0, p.s1, p.y0, p.y1, p.half, out)
       continue
