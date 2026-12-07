@@ -248,8 +248,8 @@ walls (0066) and groups (0067), then surface variation (0068), per-view visibili
 (0070), and interior lighting (0069). Cards (0076) add decks, interaction and extensible foil
 finishes alongside dice; they reuse the embedding, material and gesture foundations and do not
 depend on the structure or open-world work. Aether's build mode adds stretchable furniture (0136),
-shaped openings (0137), the wall graph (0138), stairs (0139), on-object handles (0140) and outlines
-of one part (0141).
+shaped openings (0137), the wall graph (0138), stairs (0139), on-object handles (0140), outlines of
+one part (0141) and a material per wall face (0142).
 
 | Spec | Title | Status |
 |---|---|---|
@@ -278,6 +278,7 @@ of one part (0141).
 | [0139](0139-stairs.md) | Parametric stairs (straight, L, U and spiral; landings; rails on open sides only, a U's well or solid core; walking height from the same layout) | draft (built) |
 | [0140](0140-handles.md) | Handles (arrows, crosses, buttons and rings at a constant size on screen, faint behind walls, hit-tested and dragged from the list that draws them; an x-ray fill for outlines) | draft (built) |
 | [0141](0141-part-outlines.md) | Part outlines (an Outline on one wall, opening, floor or roof rings that part alone, through a proxy of its own geometry) | draft (built) |
+| [0142](0142-wall-face-materials.md) | A material per wall face (paint the left or right side of a wall; tops, ends and reveals keep the wall's) | draft (built) |
 | [0076](0076-cards.md) | Cards and decks (front/back art, sizes, masked extensible foil, instanced layouts, picking and optional tilt) | draft |
 | [0080](0080-audio-editor.md) | Embeddable audio editor (DOM panels, event/mixer/music authoring, isolated previews, host storage and Studio integration) | implemented |
 

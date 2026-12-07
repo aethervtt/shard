@@ -101,6 +101,7 @@ import { tabletopDemoPlugin } from './tabletop'
 import { terrainDemoPlugin } from './terrain'
 import { uiDemoPlugin } from './ui'
 import { vehiclesDemoPlugin } from './vehicles'
+import { wallPaintDemoPlugin } from './wall-paint'
 import { waterDemoPlugin } from './water'
 import { weatherDemoPlugin } from './weather'
 
@@ -424,6 +425,15 @@ if (demo === 'galaxy') {
     ...controls(),
     hudPlugin,
     outlinesDemoPlugin,
+  )
+} else if (demo === 'wall-paint') {
+  app.addPlugin(
+    TransformPlugin,
+    forwardPlugin(),
+    structurePlugin,
+    ...controls(),
+    hudPlugin,
+    wallPaintDemoPlugin,
   )
 } else if (demo === 'interior') {
   app.addPlugin(

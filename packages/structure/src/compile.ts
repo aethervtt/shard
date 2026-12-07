@@ -65,6 +65,8 @@ import {
   ringShape,
   type SlabFrame,
   slabY,
+  WALL_CORE,
+  WALL_LEFT,
   type WallShape,
   wallChunks,
   wallLength,
@@ -98,6 +100,9 @@ function materialOf(key: string): string {
 interface WallRecord {
   shape: WallShape
   material: string
+  /** Material keys of its left and right faces (0142): `material` when unset. */
+  left: string
+  right: string
   pieces: Piece[]
   count: number
   /** Material key of each piece. */
@@ -881,6 +886,10 @@ function evaluateWall(state: StructureState, entity: Entity): void {
     return
   }
   const material = state.materialKey(value.material as MaterialRef | null)
+  const left = value.leftMaterial ? state.materialKey(value.leftMaterial as MaterialRef) : material
+  const right = value.rightMaterial
+    ? state.materialKey(value.rightMaterial as MaterialRef)
+    : material
   // Openings on this wall, by offset (then entity, so ties are stable).
   const list = state.sortedOpenings
   list.length = 0
@@ -894,6 +903,8 @@ function evaluateWall(state: StructureState, entity: Entity): void {
   const rec: WallRecord = old ?? {
     shape,
     material,
+    left,
+    right,
     pieces: [],
     count: 0,
     pieceMaterials: [],
@@ -908,6 +919,8 @@ function evaluateWall(state: StructureState, entity: Entity): void {
   }
   rec.shape = shape
   rec.material = material
+  rec.left = left
+  rec.right = right
   rec.level = level
   rec.group = group
   rec.endKeys = [endKey(group, shape.ax, shape.az), endKey(group, shape.bx, shape.bz)]
@@ -1739,7 +1752,15 @@ function rebuildChunk(state: StructureState, key: number): number {
       minZ,
       maxX,
       maxZ,
-      (i) => state.builder(wallKey + rec.pieceMaterials[i]!),
+      (i, face) =>
+        state.builder(
+          wallKey +
+            (face === WALL_CORE || rec.pieces[i]!.frame
+              ? rec.pieceMaterials[i]!
+              : face === WALL_LEFT
+                ? rec.left
+                : rec.right),
+        ),
       state.scratch,
     )
     for (const h of rec.hubs) {

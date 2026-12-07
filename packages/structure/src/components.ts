@@ -67,6 +67,13 @@ export const Wall = defineComponent(
     elevation: t.f32({ unit: 'm', description: 'Where the wall stands (y), above its level.' }),
     ...LEVEL_FIELD,
     material: t.handle('Material', { description: 'Surface material. Empty uses a plain grey.' }),
+    leftMaterial: t.handle('Material', {
+      description:
+        'The face on the left of a → b (the side a positive bow bulges to) (0142). Empty uses material.',
+    }),
+    rightMaterial: t.handle('Material', {
+      description: 'The face on the right of a → b (0142). Empty uses material.',
+    }),
     shape: t.enum(WALL_SHAPES, {
       description: 'straight; arc (bowed by bow); bezier (a cubic through c0 and c1).',
     }),

@@ -2368,6 +2368,22 @@ A door or window cut into a wall.
 | `barricaded` | boolean | `false` |  | Boarded up (0114): its collider stays on whatever its state or movement, and its nav gate gets the `custom` state, which survivors' filters exclude and zombies' breach. |
 | `light` | `"sight"` \| `"normal"` \| `"none"` | `"sight"` |  | Whether it, closed, blocks light (0069): sky light spilling in, and wall-blocked lights. sight (unset) follows its sight channel; set it for a curtain that blocks sight but not light, or the opposite. |
 
+## `structure/PartOutline`
+
+An outlined part's own geometry (0141): drawn by the outline pass only, rebuilt with the part.
+
+_Computed by the engine; never written in scene files._
+
+| Field | Type | Default | Range | Description |
+|---|---|---|---|---|
+| `part` | null or integer or string | `null` |  | The Wall, Opening, Floor or Roof whose Outline it draws. |
+
+## `structure/PartOutlineProxy`
+
+Draws nothing: a part outline's proxy (0141) is only there for the outline pass to see.
+
+Tag (no fields).
+
 ## `structure/Roof`
 
 A roof (0067): its own group of chunk meshes, children of this entity, so it hides alone and nothing under it rebuilds.
@@ -2411,6 +2427,8 @@ A wall: straight, an arc or a Bézier (0066). Structure compile draws it into ch
 | `elevation` | number | `0` | m | Where the wall stands (y), above its level. |
 | `level` | null or integer or string | `null` |  | The Level it stands on (0067). Empty is the ground level; elevation is relative to the level. |
 | `material` | null or Material ref | `null` |  | Surface material. Empty uses a plain grey. |
+| `leftMaterial` | null or Material ref | `null` |  | The face on the left of a → b (the side a positive bow bulges to) (0142). Empty uses material. |
+| `rightMaterial` | null or Material ref | `null` |  | The face on the right of a → b (0142). Empty uses material. |
 | `shape` | `"straight"` \| `"arc"` \| `"bezier"` | `"straight"` |  | straight; arc (bowed by bow); bezier (a cubic through c0 and c1). |
 | `bow` | number | `0` | m | Arc: how far the midpoint bows off the line from a to b; positive bows to the left of a → b. More than half the chord is a major arc. |
 | `c0` | number[2] | `[0,0]` |  | Bézier: the first control point, (x, z). |
