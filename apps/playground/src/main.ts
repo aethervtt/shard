@@ -6,6 +6,7 @@ import { ShardError } from '@aethervtt/shard-core'
 import { fogPlugin } from '@aethervtt/shard-fog'
 import { gltfPlugin } from '@aethervtt/shard-gltf'
 import { gridPlugin } from '@aethervtt/shard-grid'
+import { handlesPlugin } from '@aethervtt/shard-handles'
 import { gesturesPlugin, inputPlugin } from '@aethervtt/shard-input'
 import { navGridPlugin, navPlugin } from '@aethervtt/shard-nav'
 import { particlesPlugin } from '@aethervtt/shard-particles'
@@ -73,6 +74,7 @@ import { iblPlugin, skyPlugin } from './environment'
 import { fpsGraphPlugin } from './fps-graph'
 import { galaxyPlugin, Population } from './galaxy'
 import { gridsDemoPlugin } from './grids'
+import { handlesDemoPlugin } from './handles'
 import { heightfieldDemoPlugin } from './heightfield'
 import { applyResolution, hudPlugin } from './hud'
 import { ikDemoPlugin } from './ik'
@@ -403,6 +405,15 @@ if (demo === 'galaxy') {
     ...controls(),
     hudPlugin,
     tabletopDemoPlugin,
+  )
+} else if (demo === 'handles') {
+  app.addPlugin(
+    TransformPlugin,
+    forwardPlugin(),
+    handlesPlugin,
+    ...controls(),
+    hudPlugin,
+    handlesDemoPlugin,
   )
 } else if (demo === 'interior') {
   app.addPlugin(

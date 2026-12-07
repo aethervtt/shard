@@ -87,6 +87,8 @@ struct Styles {
   colors: array<vec4f, ${MAX_OUTLINE_STYLES}>,
   /** Per style: width in target pixels (x), occluded parts: 0 hide, 1 show, 2 dim (y). */
   params: array<vec4f, ${MAX_OUTLINE_STYLES}>,
+  /** Per style: the fill where something hides the surface (linear, straight alpha). */
+  fills: array<vec4f, ${MAX_OUTLINE_STYLES}>,
   /** Render size over target size (xy), to read the scene's depth. */
   scale: vec4f,
 }
@@ -169,12 +171,28 @@ fn mask_at(p: vec2i) -> vec4f {
 @fragment fn composite(@builtin(position) frag: vec4f) -> @location(0) vec4f {
   let p = vec2i(frag.xy);
   let c = textureLoad(source, p, 0);
-  if (c.z < 0.5) { discard; }
+  let m = textureLoad(mask, p, 0);
+  // The fill: an outlined surface something hides, x-rayed at its style's fill.
+  var fill = vec4f(0.0);
+  if (m.x > 0.5) {
+    let f = styles.fills[u32(m.x) - 1u];
+    if (f.a > 0.0 && !seen_at(p, m)) {
+      var frgb = f.rgb;
+      @if(!SRGB_TARGET) { frgb = linear_to_srgb(frgb); }
+      fill = vec4f(frgb * f.a, f.a);
+    }
+  }
+  if (c.z < 0.5) {
+    if (fill.a <= 0.0) { discard; }
+    return fill;
+  }
   let code = u32(c.z);
   let owner = f32(code >> 9u);
   let level = f32((code >> 5u) & 15u);
-  let m = textureLoad(mask, p, 0);
-  if (m.x > 0.5 && (m.z == owner || m.w > level || (m.w == level && m.y > c.w))) { discard; }
+  if (m.x > 0.5 && (m.z == owner || m.w > level || (m.w == level && m.y > c.w))) {
+    if (fill.a <= 0.0) { discard; }
+    return fill;
+  }
   let style = (code >> 1u) & 15u;
   let params = styles.params[style];
   let d = distance(frag.xy, c.xy);
@@ -182,10 +200,14 @@ fn mask_at(p: vec2i) -> vec4f {
   if ((code & 1u) == 0u && params.y > 1.5) { a *= 0.35; }
   let color = styles.colors[style];
   a *= color.a;
-  if (a <= 0.0) { discard; }
+  if (a <= 0.0) {
+    if (fill.a <= 0.0) { discard; }
+    return fill;
+  }
   var rgb = color.rgb;
   @if(!SRGB_TARGET) { rgb = linear_to_srgb(rgb); }
-  return vec4f(rgb * a, a);
+  // The ring over the fill.
+  return vec4f(rgb * a, a) + fill * (1.0 - a);
 }`,
 }
 
@@ -194,6 +216,7 @@ interface Style {
   color: [number, number, number, number]
   width: number
   occluded: number
+  fill: [number, number, number, number]
 }
 
 /** A view's outlines this frame: the mask's draws and the styles they use. */
@@ -224,7 +247,7 @@ export const OutlineViews = defineResource<Map<string, OutlineView>>('render/Out
   init: () => new Map(),
 })
 
-const STYLE_FLOATS = MAX_OUTLINE_STYLES * 8 + 4
+const STYLE_FLOATS = MAX_OUTLINE_STYLES * 12 + 4
 /** Owners the mask tells apart: owner + 1 rides in 15 bits of the seeds' code. */
 const MAX_OWNERS = 32766
 
@@ -375,12 +398,17 @@ function styleOf(
   c: number,
   width: number,
   occluded: number,
+  fill: ArrayLike<number>,
 ): number {
   for (let i = 0; i < styles.length; i++) {
     const s = styles[i]!
     if (
       s.width === width &&
       s.occluded === occluded &&
+      s.fill[0] === fill[c] &&
+      s.fill[1] === fill[c + 1] &&
+      s.fill[2] === fill[c + 2] &&
+      s.fill[3] === fill[c + 3] &&
       s.color[0] === color[c] &&
       s.color[1] === color[c + 1] &&
       s.color[2] === color[c + 2] &&
@@ -392,9 +420,10 @@ function styleOf(
   if (styles.length >= MAX_OUTLINE_STYLES) return MAX_OUTLINE_STYLES - 1
   // Styles are reused from frame to frame: `styles` only shrinks its length.
   const i = styles.length
-  pool[i] ??= { color: [0, 0, 0, 0], width: 0, occluded: 0 }
+  pool[i] ??= { color: [0, 0, 0, 0], width: 0, occluded: 0, fill: [0, 0, 0, 0] }
   const s = pool[i]
   for (let k = 0; k < 4; k++) s.color[k] = color[c + k]!
+  for (let k = 0; k < 4; k++) s.fill[k] = fill[c + k]!
   s.width = width
   s.occluded = occluded
   styles.push(s)
@@ -450,9 +479,10 @@ export const queueOutlines = defineSystem({
       const color = table.column(Outline, 'color')
       const width = table.column(Outline, 'width')
       const occluded = table.column(Outline, 'occluded')
+      const fill = table.column(Outline, 'fill')
       const priority = table.column(Outline, 'priority')
       for (let row = 0; row < table.count; row++) {
-        const style = styleOf(styles, pool, color, row * 4, width[row]!, occluded[row]!)
+        const style = styleOf(styles, pool, color, row * 4, width[row]!, occluded[row]!, fill)
         const p = priority[row]!
         const level = Math.min(priorities.indexOf(p), MAX_OUTLINE_PRIORITIES - 1)
         owner = owner >= MAX_OWNERS ? 1 : owner + 1
@@ -506,9 +536,10 @@ export const queueOutlines = defineSystem({
         d.set(s.color, i * 4)
         d[MAX_OUTLINE_STYLES * 4 + i * 4] = s.width * ratio
         d[MAX_OUTLINE_STYLES * 4 + i * 4 + 1] = s.occluded
+        d.set(s.fill, MAX_OUTLINE_STYLES * 8 + i * 4)
       }
-      d[MAX_OUTLINE_STYLES * 8] = cam.pixelPerfect ? 1 : cam.width / Math.max(1, cam.displayWidth)
-      d[MAX_OUTLINE_STYLES * 8 + 1] = cam.pixelPerfect
+      d[MAX_OUTLINE_STYLES * 12] = cam.pixelPerfect ? 1 : cam.width / Math.max(1, cam.displayWidth)
+      d[MAX_OUTLINE_STYLES * 12 + 1] = cam.pixelPerfect
         ? 1
         : cam.height / Math.max(1, cam.displayHeight)
     }
@@ -810,6 +841,7 @@ export function describeOutlines(world: World) {
         color: [...s.color],
         width: s.width,
         occluded: OUTLINE_OCCLUSION[s.occluded],
+        fill: [...s.fill],
       })),
     }
   }

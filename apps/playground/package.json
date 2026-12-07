@@ -26,6 +26,7 @@
     "@aethervtt/shard-gltf": "workspace:*",
     "@aethervtt/shard-gpu": "workspace:*",
     "@aethervtt/shard-grid": "workspace:*",
+    "@aethervtt/shard-handles": "workspace:*",
     "@aethervtt/shard-input": "workspace:*",
     "@aethervtt/shard-mesh": "workspace:*",
     "@aethervtt/shard-mirror": "workspace:*",
