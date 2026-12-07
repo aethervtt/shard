@@ -1578,6 +1578,7 @@ Outlines a renderable, or every renderable under this entity, with a ring outsid
 | `color` | string or number[4] | `[1,0.78,0.2,1]` |  | Outline color (linear), with alpha. |
 | `width` | number | `2` | ≥ 0, ≤ 32, px | Width in CSS pixels, outside the silhouette, at any zoom and display density. |
 | `occluded` | `"hide"` \| `"show"` \| `"dim"` | `"hide"` |  | Where something hides the outlined object: hide the outline there, show it anyway, or dim it. |
+| `fill` | string or number[4] | `"#00000000"` |  | Where something hides the outlined object, its silhouette is filled with this color (linear), alpha its opacity: an x-ray. Alpha 0 (the default) fills nothing. |
 | `priority` | integer | `0` | ≥ -2147483648, ≤ 2147483647 | When Outlines on an entity and its descendants cover one renderable, the highest priority draws (on a tie, the nearest). Its ring also draws over the silhouettes of lower ones: hover at 1 over meshes outlined at 0. |
 
 ## `render/PhysicalCamera`
