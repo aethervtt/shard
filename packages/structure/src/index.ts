@@ -173,3 +173,28 @@ export {
 } from './opening-shape'
 export { clipTop, emitPanel, emitPanelFrame, type PanelShape } from './panel'
 export { structurePlugin } from './plugin'
+export {
+  type Flight,
+  MIN_WELL,
+  RAIL_HEIGHT,
+  RAIL_INSET,
+  RAILINGS,
+  type Railings,
+  type RailOptions,
+  type RailRun,
+  type RectTread,
+  STAIR_KINDS,
+  type StairCore,
+  type StairEdge,
+  type StairKind,
+  type StairsLayout,
+  type StairsSpec,
+  stairsCore,
+  stairsEdges,
+  stairsHeightAt,
+  stairsLayout,
+  stairsMesh,
+  stairsRails,
+  stepCount,
+  type WedgeTread,
+} from './stairs'
