@@ -316,9 +316,16 @@ function sweepEdges(
  * wall. The jambs' reveal is the neighbouring spans' caps, and the sill's the piece below's top,
  * so the outline's edges along u = 0, u = width and v = 0 are left to them.
  */
-export function emitPanel(w: WallShape, p: Piece, shape: PanelShape, m: MeshBuilder): void {
-  spandrels(w, p, shape, 1, m)
-  spandrels(w, p, shape, -1, m)
+export function emitPanel(
+  w: WallShape,
+  p: Piece,
+  shape: PanelShape,
+  m: MeshBuilder,
+  left: MeshBuilder = m,
+  right: MeshBuilder = m,
+): void {
+  spandrels(w, p, shape, 1, left)
+  spandrels(w, p, shape, -1, right)
   const o = clipTop(shape.outline, shape.clip)
   const clip = shape.clip
   const W = p.s1 - p.s0

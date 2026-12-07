@@ -42,6 +42,7 @@ export const DEMOS = [
   'tabletop',
   'handles',
   'outlines',
+  'wall-paint',
   'interior',
   'weather',
 ] as const
@@ -127,6 +128,7 @@ export const DEMO_GROUPS: readonly { name: string; demos: readonly (readonly [De
         ['tabletop', 'Tabletop (VTT)'],
         ['handles', 'Handles (build mode)'],
         ['outlines', 'Outlines of one wall, opening or floor'],
+        ['wall-paint', 'Paint one side of a wall'],
         ['interior', 'Interior lighting'],
       ],
     },

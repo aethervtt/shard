@@ -267,6 +267,15 @@ export function chunkZ(key: number): number {
   return (key % 0x10000) - 0x8000
 }
 
+/**
+ * Which builder a wall's geometry goes to (0142): its two long faces (left and right of a → b,
+ * the +n and −n sides) and the rest (top, bottom, end faces, reveals, hubs).
+ */
+export const WALL_CORE = 0
+export const WALL_LEFT = 1
+export const WALL_RIGHT = 2
+export type WallSide = typeof WALL_CORE | typeof WALL_LEFT | typeof WALL_RIGHT
+
 /** Edge labels while clipping a wall footprint: which face of the box an edge belongs to. */
 const SIDE_POS = 0
 const CAP_END = 1
@@ -596,8 +605,8 @@ export class MeshBuilder {
 /**
  * Emits the parts of a wall's pieces inside one chunk square: tops, undersides where they show,
  * the long sides, and caps at the wall's ends and around openings. Faces along the chunk's
- * edges, and between the quads of a curve, are left open. `builder(i)` is where piece i goes (by
- * its material). Returns whether anything was emitted.
+ * edges, and between the quads of a curve, are left open. `builder(i, face)` is where piece i's
+ * left face, right face or the rest goes (by material, 0142). Returns whether anything was emitted.
  */
 export function emitWall(
   w: WallShape,
@@ -607,7 +616,7 @@ export function emitWall(
   minZ: number,
   maxX: number,
   maxZ: number,
-  builder: (piece: number) => MeshBuilder,
+  builder: (piece: number, face: WallSide) => MeshBuilder,
   s: ClipScratch,
 ): boolean {
   const line = w.line
@@ -621,13 +630,15 @@ export function emitWall(
   let any = false
   for (let i = 0; i < count; i++) {
     const p = pieces[i]!
-    const m = builder(i)
+    const m = builder(i, WALL_CORE)
+    const ml = builder(i, WALL_LEFT)
+    const mr = builder(i, WALL_RIGHT)
     if (p.panel) {
       // A panel isn't clipped: the chunk holding its middle draws all of it.
       pointAt(line, (p.s0 + p.s1) / 2, at)
       if (at[0]! < minX || at[0]! >= maxX || at[1]! < minZ || at[1]! >= maxZ) continue
       if (p.frame) emitPanelFrame(w, p, p.panel, m)
-      else emitPanel(w, p, p.panel, m)
+      else emitPanel(w, p, p.panel, m, ml, mr)
       any = true
       continue
     }
@@ -692,6 +703,9 @@ export function emitWall(
         if (label === SIDE_POS || label === SIDE_NEG) {
           // Smooth along the curve: each end's normal is the centreline's at its arc length.
           const sgn = label === SIDE_POS ? 1 : -1
+          // Each face may have its own material.
+          const mf = label === SIDE_POS ? ml : mr
+          first = mf.vertexCount
           for (let e = 0; e < 4; e++) {
             const end = e === 0 || e === 3 ? k : k2
             const x = end === k ? x0 : x1
@@ -702,10 +716,10 @@ export function emitWall(
             // u runs right as seen from the face: +s on the +n side, −s on the −n side.
             const u = sgn * (arc[end]! + u0)
             const y = e < 2 ? p.y0 : p.y1
-            m.vertex(x, y, z, fx, 0, fz, u, -y, fz, 0, -fx, 1)
+            mf.vertex(x, y, z, fx, 0, fz, u, -y, fz, 0, -fx, 1)
           }
           pointAt(line, (arc[k]! + arc[k2]!) / 2, at)
-          m.fan(first, 4, at[2]! * sgn, 0, at[3]! * sgn)
+          mf.fan(first, 4, at[2]! * sgn, 0, at[3]! * sgn)
         } else {
           // Caps face along the centreline at their end.
           pointAt(line, label === CAP_END ? p.s1 : p.s0, at)
