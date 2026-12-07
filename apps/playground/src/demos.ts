@@ -43,6 +43,7 @@ export const DEMOS = [
   'handles',
   'outlines',
   'wall-paint',
+  'walls',
   'interior',
   'weather',
 ] as const
@@ -129,6 +130,7 @@ export const DEMO_GROUPS: readonly { name: string; demos: readonly (readonly [De
         ['handles', 'Handles (build mode)'],
         ['outlines', 'Outlines of one wall, opening or floor'],
         ['wall-paint', 'Paint one side of a wall'],
+        ['walls', 'Walls up, cutaway or down'],
         ['interior', 'Interior lighting'],
       ],
     },

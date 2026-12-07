@@ -177,7 +177,8 @@ export function wallPieces(
     const o1 = Math.max(o0, Math.min(length, o.offset + o.width))
     if (o1 - o0 <= 1e-9) continue
     n = piece(out, n, cursor, o0, base, top, half, false, false)
-    const sill = base + Math.max(0, o.sill)
+    // A wall shorter than the sill has no hole (and no taller piece under it).
+    const sill = Math.min(top, base + Math.max(0, o.sill))
     const head = Math.min(top, sill + o.height)
     if (gaps) {
       gaps[i * 4] = o0

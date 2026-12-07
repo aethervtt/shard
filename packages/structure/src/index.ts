@@ -209,3 +209,12 @@ export {
   stepCount,
   type WedgeTread,
 } from './stairs'
+export {
+  hideCutLeaves,
+  KeepWallUp,
+  updateWallView,
+  WALL_VIEW_MODES,
+  WallView,
+  type WallViewMode,
+  WallViewState,
+} from './wall-view'

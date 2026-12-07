@@ -102,6 +102,7 @@ import { terrainDemoPlugin } from './terrain'
 import { uiDemoPlugin } from './ui'
 import { vehiclesDemoPlugin } from './vehicles'
 import { wallPaintDemoPlugin } from './wall-paint'
+import { wallViewDemoPlugin } from './wall-view'
 import { waterDemoPlugin } from './water'
 import { weatherDemoPlugin } from './weather'
 
@@ -434,6 +435,15 @@ if (demo === 'galaxy') {
     ...controls(),
     hudPlugin,
     wallPaintDemoPlugin,
+  )
+} else if (demo === 'walls') {
+  app.addPlugin(
+    TransformPlugin,
+    forwardPlugin(),
+    structurePlugin,
+    ...controls(),
+    hudPlugin,
+    wallViewDemoPlugin,
   )
 } else if (demo === 'interior') {
   app.addPlugin(
