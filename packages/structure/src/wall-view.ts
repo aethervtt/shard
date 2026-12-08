@@ -75,13 +75,17 @@ export class WallViewState {
   next = new Map<Entity, number>()
 }
 
-/** Rooms of each group's wall graph, and each wall's place in them. */
+/**
+ * Rooms of each group's wall graph, and each wall's place in them. Only walls that still have a
+ * Wall: one despawned since the last compile is still in `state.walls` until compile runs.
+ */
 function findRooms(state: StructureState, view: WallViewState): void {
   const world = state.world
   view.rooms.clear()
   view.middles.clear()
   const byGroup = new Map<Entity, Entity[]>()
   for (const [e, rec] of state.walls) {
+    if (!world.has(e, Wall)) continue
     let list = byGroup.get(rec.group)
     if (!list) {
       list = []
@@ -215,7 +219,11 @@ export const updateWallView = defineSystem({
     const v = camera === undefined ? undefined : world.get(camera, WallView)
     const cam = camera === undefined ? undefined : world.tryResource(Cameras)?.get(camera)
     if (v && cam && v.mode !== 'up') {
-      if (state.wallEdits !== view.edits) {
+      // Rooms change with the walls: an edit compile has seen, or a removal it has not yet.
+      if (
+        v.mode === 'cutaway' &&
+        (state.wallEdits !== view.edits || state.removedWalls.length > 0)
+      ) {
         view.edits = state.wallEdits
         findRooms(state, view)
       }
