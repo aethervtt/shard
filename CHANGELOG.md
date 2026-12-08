@@ -4,9 +4,15 @@ All engine packages share one version. During `0.x`, minor releases may change A
 patch releases preserve compatibility. The CLI is published with them from 0.4.0; the other apps
 and the examples are not.
 
-## 0.6.1 — 2026-12-08
+## 0.6.2 — 2026-12-08
 
-The first published 0.6 release: it contains everything listed under 0.6.0, plus this fix.
+The first published 0.6 release: everything under 0.6.1 and 0.6.0. Neither of those was published,
+because the Release workflow's tests ran on a different runner image than CI and without Bun; it now
+matches CI (#81).
+
+## 0.6.1 — 2026-12-08 (not published)
+
+Everything listed under 0.6.0, plus this fix.
 
 - Structure: deleting a wall while walls are cut away or down no longer crashes the wall view with
   "Entity … is not alive", and a room opened by the deletion stops being cut in the same frame
