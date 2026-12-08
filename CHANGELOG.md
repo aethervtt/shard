@@ -6,11 +6,13 @@ and the examples are not.
 
 ## 0.6.1 — 2026-12-08
 
+The first published 0.6 release: it contains everything listed under 0.6.0, plus this fix.
+
 - Structure: deleting a wall while walls are cut away or down no longer crashes the wall view with
   "Entity … is not alive", and a room opened by the deletion stops being cut in the same frame
   (#79).
 
-## 0.6.0 — 2026-12-08
+## 0.6.0 — 2026-12-08 (not published)
 
 Everything merged since 0.5.1. Eleven packages are new on npm: `characters`, `handles`, `hlod`,
 `nature` (experimental), `partition`, `ragdoll`, `sky`, `vehicle`, `water`, `weather` and `wind`
