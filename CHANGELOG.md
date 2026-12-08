@@ -4,6 +4,79 @@ All engine packages share one version. During `0.x`, minor releases may change A
 patch releases preserve compatibility. The CLI is published with them from 0.4.0; the other apps
 and the examples are not.
 
+## 0.6.0 — unreleased
+
+Everything merged since 0.5.1. Eleven packages are new on npm: `characters`, `handles`, `hlod`,
+`nature` (experimental), `partition`, `ragdoll`, `sky`, `vehicle`, `water`, `weather` and `wind`
+(each under `@aethervtt/shard-`).
+
+Changes that can break existing projects:
+
+- Walls that share an end point are now cut to meet (0138): a mitred L, a T's stem stopping at the
+  run's face, a hub at an X. Scenes with joined walls draw different geometry than in 0.5.1. A full
+  structure build of the max fixture is about 9% slower; editing a wall costs the same.
+- Multiplayer protocol version 2 (0113): 0.5.1 clients and servers don't connect to 0.6.0 ones.
+- Wind moved to `@aethervtt/shard-wind` (0096): `scatter/Wind` stays one release as a view of
+  `wind/Wind`; `applyWind`, `windMaterials` and `SWAY_WGSL` are gone, and material files that set the
+  old wind fields load with them ignored.
+
+Building (Aether's build mode):
+
+- Stretchable meshes (0136): `stretchMesh` resizes per axis with rigid caps and a middle that
+  stretches, tiles, or tiles then stretches; `StretchCache` shares one mesh per size. A `wedge`
+  primitive for ramps.
+- Shaped openings (0137): `Opening.shape` (round, segmental, pointed), `rise` and `leaves` (0 for an
+  archway, 2 for a double door). Blockers still use the opening's bounding rectangle.
+- Wall graph (0138): `wallFaces` finds the rooms of joined walls, `wallJoint` cuts their ends.
+- Parametric stairs (0139): straight, L, U and spiral, with rails on open sides only. Pure
+  geometry: no `Stairs` component, colliders or nav yet.
+- Handles (0140, `@aethervtt/shard-handles`): arrows, double arrows, a move cross, a round button
+  and turn rings, the same size on screen at any zoom, faint behind walls, drawn by
+  `Handles.draw` and hit-tested (`hitHandles`, 44 px targets) and dragged (`dragHandle`: along an
+  axis, in a plane, or about a normal) from the same list. Labels stay DOM.
+- `Outline.fill`: where something hides an outlined surface, its silhouette fills with this colour,
+  an x-ray. Outlines without one link the same WGSL as before.
+- Part outlines (0141): an `Outline` on a `Wall`, `Opening`, `Floor` or `Roof` rings that part
+  alone; `structurePartMesh` gives its geometry.
+- A material per wall face (0142): `Wall.leftMaterial` and `Wall.rightMaterial` paint one side;
+  tops, ends and reveals keep `material`.
+- Walls up, cutaway or down (0143): `WallView` on a camera cuts the walls in front of the rooms to a
+  low height as the camera orbits; `KeepWallUp` keeps one standing. Drawing only: colliders, nav
+  and sight use the real walls.
+
+Worlds:
+
+- Water: oceans and lakes (0097), ocean waves (0098), rivers (0123); shared wind (0096).
+- Terrain editing and layer normal maps (0104, 0105); generated terrain, holes, scatter fields and
+  sweeps (0119–0122).
+- Procedural trees (0095, experimental).
+- Sky and time of day, clouds, volumetric fog, weather and surface weather (0130–0134), first
+  visual pass.
+- Streaming generated worlds from a server (0113), HLOD for streamed cells (0073).
+
+Rendering:
+
+- Toon shading and ink (0108); refracting materials (0129); `shard::shader_data` (0127).
+- Shadow casters culled per cascade, cached static shadow layers, occlusion culling (0116).
+- Generated LODs and compressed textures for imported models (0103, 0107).
+- One rule for the camera that drives view-dependent work (0106).
+
+Gameplay:
+
+- Structure that blocks: colliders, nav gates, budgeted navmesh rebakes (0112); breaching (0114).
+- Representation tiers for crowds (0115), ragdolls (0117), wheeled vehicles (0118).
+- Characters: `moveAndSlide`, riders on moving platforms (0029). Particle bursts (0128).
+- Net: replicate a Transform relative to a parent (0126).
+
+Tools:
+
+- `shard export` for the web, servers and Tauri desktop apps (0110, 0111).
+- `UiTextInput.password`; sharp UI on PixelPerfect cameras.
+
+Fixes: `collect()` no longer frees assets live entities draw; the wheel no longer reaches gestures
+while the UI has the pointer; a wall shorter than an opening's sill no longer draws a piece taller
+than itself.
+
 ## 0.5.1 — 2026-10-31
 
 0.5.0 was tagged but never published: a star-explorer gameplay test timed out during release
