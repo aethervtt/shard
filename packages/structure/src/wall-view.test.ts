@@ -153,4 +153,62 @@ describe('wall view', () => {
     expect(drawn(r, outer)).toEqual([2.5, 2.5, 2.5, 2.5, 0.3, 2.5, 2.5, 2.5])
     await r.dispose()
   })
+  it('survives a wall deleted the frame after another wall changed, in cutaway and down', {
+    timeout: timeout(60_000),
+  }, async () => {
+    for (const mode of ['cutaway', 'down'] as const) {
+      const r = await rig(gpu, { shadows: false })
+      const world = r.app.world
+      // Two rooms side by side, x −4 to 0 and 0 to 4, z −3 to 3, split by a wall at x = 0; and a
+      // free wall outside, kept up as if being edited.
+      const outer = path(
+        r,
+        [
+          [-4, -3],
+          [0, -3],
+          [4, -3],
+          [4, 3],
+          [0, 3],
+          [-4, 3],
+        ],
+        true,
+      )
+      const split = world.spawn([Wall, { a: [0, -3], b: [0, 3], height: 2.5, thickness: 0.2 }])
+      const kept = world.spawn([Wall, { a: [-4, 8], b: [4, 8], height: 2.5, thickness: 0.2 }])
+      world.add(kept, KeepWallUp)
+      r.look([0, 8, 12], [0, 0, 0])
+      world.add(r.camera, WallView, { mode })
+      await settle(r.app)
+      const state = world.resource(Structure)
+      // Seen from the north, cutaway cuts the two north walls.
+      const cut = () => [...state.cutHeights.keys()].sort((p, q) => p - q)
+      expect(cut()).toEqual(mode === 'down' ? [...outer, split] : [outer[3]!, outer[4]!])
+      // One wall changes; the next frame, the split and the kept wall are deleted.
+      world.set(outer[2]!, Wall, { height: 2.6 })
+      r.app.update(1 / 60)
+      world.despawn(split)
+      world.despawn(kept)
+      r.app.update(1 / 60)
+      await settle(r.app)
+      // One room now; the same two walls cut.
+      expect(cut()).toEqual(mode === 'down' ? outer : [outer[3]!, outer[4]!])
+      // A deletion that opens the room: no wall bounds a room in the frame it goes.
+      world.despawn(outer[0]!)
+      r.app.update(1 / 60)
+      const rest = outer.slice(1)
+      expect(cut()).toEqual(mode === 'down' ? rest : [])
+      // A change and a deletion in the same frame.
+      world.set(outer[3]!, Wall, { height: 2.6 })
+      world.despawn(outer[4]!)
+      await settle(r.app)
+      for (const e of [split, kept, outer[0]!, outer[4]!]) {
+        expect(state.walls.has(e)).toBe(false)
+        expect(state.cutHeights.has(e)).toBe(false)
+      }
+      const left = [outer[1]!, outer[2]!, outer[3]!, outer[5]!]
+      expect(drawn(r, left)).toEqual(mode === 'down' ? [0.3, 0.3, 0.3, 0.3] : [2.5, 2.6, 2.6, 2.5])
+      expect(world.resource(Gpu).errors).toEqual([])
+      await r.dispose()
+    }
+  })
 })
