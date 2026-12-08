@@ -47,7 +47,9 @@ jobs:
 
   test:
     name: Test ${{ matrix.shard }}/4
-    runs-on: ubuntu-latest
+    # As CI's test job: on ubuntu-latest (26.04), Mesa 26's lavapipe renders 4x MSAA about 50 times
+    # slower and scatter's ablation test runs past the limit.
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -63,6 +65,9 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
 
+      # Compiled game servers (0111): the CLI's export tests compile them with Bun.
+      - uses: oven-sh/setup-bun@v2
+
       - name: Install a software Vulkan driver
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
 
@@ -76,7 +81,8 @@ jobs:
 
   examples:
     name: Gameplay examples and playground
-    runs-on: ubuntu-latest
+    # Same software GPU as the test job.
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
