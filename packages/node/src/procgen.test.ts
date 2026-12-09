@@ -1,13 +1,5 @@
 import { createHash } from 'node:crypto'
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { PerformanceObserver } from 'node:perf_hooks'
 import { fileURLToPath } from 'node:url'
@@ -121,7 +113,9 @@ beforeAll(async () => {
   }
   project = await openProject({ root, gpu, width: 64, height: 36, loadStartScene: false })
 })
-afterAll(() => {
+afterAll(async () => {
+  // Records still being written would land in the folder while it's removed.
+  if (project) await procgen(project.app.world).flushStorage()
   project?.close()
   gpu.destroy()
   rmSync(root, { recursive: true, force: true })
@@ -284,7 +278,8 @@ describe('generators in a project', () => {
     const ref = await first.generate(Rock, { detail: 3 }, 77)
     const key = first.lastResult(ref.guid!)!.key!
     const path = join(root, '.shard/cache/generated', key.slice(0, 2), key)
-    for (let i = 0; i < 200 && !existsSync(path); i++) await new Promise((r) => setTimeout(r, 10))
+    // The record is written after generate() resolves; this waits for that write.
+    await first.flushStorage()
     const stored = new Uint8Array(readFileSync(path))
     expect([stored[0], stored[1]]).toEqual([0x1f, 0x8b])
     const record = (await decodeStored(stored))!
