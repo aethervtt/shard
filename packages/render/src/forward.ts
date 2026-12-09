@@ -8,7 +8,7 @@ import {
   type World,
 } from '@aethervtt/shard-core'
 import { GpuBuffer, type GpuContext } from '@aethervtt/shard-gpu'
-import { definePlugin, LogResource, type Plugin, Time } from '@aethervtt/shard-runtime'
+import { definePlugin, FrameDemand, LogResource, type Plugin, Time } from '@aethervtt/shard-runtime'
 import { setTextureCapabilities, Textures } from '@aethervtt/shard-texture'
 import { TransformSystems } from '@aethervtt/shard-transform'
 import {
@@ -180,6 +180,11 @@ import {
 } from './view-visibility'
 import { ComputedVisibility, computeVisibility, DrawnByProxy, Visibility } from './visibility'
 
+/**
+ * The frame demand cached cascades hold while a full redraw waits for its frame (at most one per
+ * light per frame, 0116), so an on-demand app doesn't stop on a half-turned shadow (0052).
+ */
+export const SHADOW_DEMAND = 'render/shadows'
 export { Mesh3d, MeshMaterial }
 
 /** Per camera view: uniforms, clusters, lights, and shadows, and the bind groups over them. */
@@ -556,6 +561,7 @@ export const forwardQueue = defineSystem({
       }
     }
 
+    let cascadesPending = false
     for (const view of world.resource(Views).list) {
       const cam = cameraOf(view)
       if (!cam) continue
@@ -594,6 +600,7 @@ export const forwardQueue = defineSystem({
           const v = pv.cascades.views[i]!
           v.offset = shadows.uniforms.push(v.viewProj)
           pv.cascades.dynamic[i]!.offset = v.offset
+          if (pv.cascades.pendingFull[i] === 1) cascadesPending = true
         }
       } else {
         pv.cascades.count = 0
@@ -627,6 +634,9 @@ export const forwardQueue = defineSystem({
       st.drawCalls += cam.transparent.length + cam.ground.length
       stats.set(view.name, st)
     }
+    // A cascade whose full redraw waited for a frame of its own still shows the old shadow: an
+    // on-demand app draws on until every cascade has caught up (0052, 0116).
+    world.tryResource(FrameDemand)?.set(SHADOW_DEMAND, cascadesPending)
   },
 })
 

@@ -2,14 +2,14 @@ import { timeout } from '@aethervtt/shard-core/test-env'
 import type { GpuContext } from '@aethervtt/shard-gpu'
 import { createNodeGpuContext } from '@aethervtt/shard-gpu/node'
 import { cube, plane } from '@aethervtt/shard-mesh'
-import { App } from '@aethervtt/shard-runtime'
+import { App, FrameDemand } from '@aethervtt/shard-runtime'
 import { lookAt, Transform, TransformPlugin } from '@aethervtt/shard-transform'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { MaterialAsset, Materials, Meshes, RenderTargets } from './assets'
 import { Camera3d, Exposure } from './camera'
 import { Culler, visibleSlots } from './culling'
 import { readTextureLayer } from './debug-views'
-import { ForwardStateResource } from './forward'
+import { ForwardStateResource, SHADOW_DEMAND } from './forward'
 import {
   DynamicCaster,
   InstanceSlot,
@@ -286,6 +286,32 @@ describe('cached shadows under dynamic casters (0116)', () => {
     expect(crossings).toBeGreaterThan(2)
     expect(crossings).toBeLessThan(40)
     expect(redraws).toBe(crossings)
+    await s.app.dispose()
+    s.target.destroy()
+  })
+
+  it('a turned sun holds frames until every cascade has redrawn, then lets the app idle (0052)', async () => {
+    const s = await scene('on-change')
+    await settle(s.app)
+    s.app.update(1 / 60)
+    const demand = s.world.resource(FrameDemand)
+    expect(demand.isHeld(SHADOW_DEMAND)).toBe(false)
+    // Turning the light moves every cascade's matrix: one full redraw per frame, the rest wait.
+    s.world.set(s.sun, Transform, { rotation: lookAt([0, 0, 0], [0.4, -0.8, -0.5]) })
+    const c = s.cascadesOf()
+    let frames = 0
+    let redrawn = 0
+    do {
+      s.app.update(1 / 60)
+      frames++
+      redrawn += c.fullRedraws
+      expect(c.fullRedraws, `frame ${frames}`).toBeLessThanOrEqual(1)
+      // Held exactly while a cascade still waits for its redraw.
+      expect(demand.isHeld(SHADOW_DEMAND), `frame ${frames}`).toBe(c.pendingFull.includes(1))
+    } while (demand.isHeld(SHADOW_DEMAND) && frames < 10)
+    expect(redrawn).toBe(c.count)
+    expect(frames).toBe(c.count)
+    expect(demand.isHeld(SHADOW_DEMAND)).toBe(false)
     await s.app.dispose()
     s.target.destroy()
   })

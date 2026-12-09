@@ -203,6 +203,7 @@ export {
   forwardQueue,
   PASS_GROUND,
   PICK_TARGETS,
+  SHADOW_DEMAND,
   sceneColor,
   VERTEX_BUFFERS,
   type ViewGpu,
