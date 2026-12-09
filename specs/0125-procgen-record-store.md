@@ -45,6 +45,11 @@ that fails to gunzip or decode is a miss, as a damaged one is today.
 returns `{ packed, stored }`, both moved back. The main thread decodes `packed` and writes `stored`
 as is. A worker bundle older than this returns only `packed`; the main thread gzips it.
 
+**Disk writes.** A record is written after `generate()` resolves. On `fs`, it's written to a
+uniquely named `<key>.<random>.tmp` beside it and moved into place (where the host can move), so
+another runtime, process or reader finds the whole record or none: `writeFile` creates the file
+before it fills it, and readers that found it empty or short re-ran the generator.
+
 **Ledger.** `StoredLedger` (procgen) keeps the storage's records as `key → stored bytes` in a Map,
 least recently used first, and their total. It lives in the same storage under `procgen-index`
 (outside the `procgen/` prefix): `{ "version": 1, "records": [[key, bytes], …] }`.
@@ -55,8 +60,8 @@ least recently used first, and their total. It lives in the same storage under `
 - A storage hit moves its record last; a write adds it last and evicts from the front while the
   total is over `storageSize`, never the record just written.
 - Changes mark the index dirty and it's written two seconds later (one write per burst);
-  `flushStorage()` writes it now. An index lost to a closed tab only costs the next load a
-  reconciliation.
+  `flushStorage()` waits for the records still being written, then writes it now. An index lost
+  to a closed tab only costs the next load a reconciliation.
 
 **Limits.** `cacheSize` keeps bounding decoded records in memory. `storageSize` (new, default
 256 MB, `shard.json` `procgen.storageSize` in MB) bounds stored, compressed bytes.
@@ -73,7 +78,7 @@ interface ProcgenOptions {
   storageSize?: number
 }
 class ProcgenRuntime {
-  /** Writes the storage's index now (it's otherwise written two seconds after a change). */
+  /** Finishes writing the records made so far, then writes the storage's index now. */
   flushStorage(): Promise<void>
   cacheStats(): { …; stored: { records: number; bytes: number; limit: number } }
 }

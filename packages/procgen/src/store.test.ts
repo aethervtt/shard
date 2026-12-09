@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { t, World } from '@aethervtt/shard-core'
@@ -34,14 +34,6 @@ const Noise = defineGenerator('test/StoredNoise', {
 })
 
 const job = (seed: number) => ({ ...requestOf(Noise, {}, seed), deps: [], chain: [] })
-
-async function until(done: () => boolean | Promise<boolean>): Promise<void> {
-  for (let i = 0; i < 200; i++) {
-    if (await done()) return
-    await new Promise((r) => setTimeout(r, 5))
-  }
-  throw new Error('timed out waiting')
-}
 
 const recordKeys = async (storage: KeyValueStorage) => storage.list('procgen/')
 
@@ -128,7 +120,6 @@ describe('stored records (0125)', () => {
     runs = 0
     await generate(first, Noise, {}, 1)
     await generate(first, Noise, {}, 2)
-    await until(() => procgen(first).cacheStats().stored.records === 2)
     await procgen(first).flushStorage()
     const written = procgen(first).cacheStats().stored.bytes
     // Gzipped: 2000 six-digit numbers are about 14 KB of JSON.
@@ -140,7 +131,7 @@ describe('stored records (0125)', () => {
     expect(procgen(second).lastResult(one.guid!)!.hit).toBe('disk')
     expect(runs).toBe(2)
     await generate(second, Noise, {}, 3)
-    await until(async () => (await recordKeys(storage)).length === 2)
+    await procgen(second).flushStorage()
     const keys = await recordKeys(storage)
     const keyOf = (w: World, guid: string) => `procgen/${procgen(w).lastResult(guid)!.key}`
     // Seed 1 was read in this runtime, so seed 2 (the least recently used) went.
@@ -158,8 +149,7 @@ describe('stored records (0125)', () => {
       const ref = await generate(first, Noise, {}, 9)
       const key = procgen(first).lastResult(ref.guid!)!.key!
       const path = `.shard/cache/generated/${key.slice(0, 2)}/${key}`
-      await until(() => platform.fs.exists(path))
-      await until(async () => (await platform.fs.readBytes(path)).byteLength > 0)
+      await procgen(first).flushStorage()
       const bytes = readFileSync(join(root, path))
       expect([bytes[0], bytes[1]]).toEqual([0x1f, 0x8b])
       const second = new World()
@@ -167,6 +157,33 @@ describe('stored records (0125)', () => {
       const back = await generate(second, Noise, {}, 9)
       expect(procgen(second).lastResult(back.guid!)!.hit).toBe('disk')
       expect(runs).toBe(1)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('moves a disk record into place whole, so no reader sees it half written', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'shard-stored-'))
+    try {
+      const platform = createNodePlatform({ root, logTo: () => {} })
+      const written: string[] = []
+      const fs = {
+        ...platform.fs,
+        writeBytes: (path: string, data: Uint8Array) => {
+          written.push(path)
+          return platform.fs.writeBytes(path, data)
+        },
+      }
+      const world = new World()
+      procgen(world).configure({ fs })
+      const ref = await generate(world, Noise, {}, 11)
+      const key = procgen(world).lastResult(ref.guid!)!.key!
+      await procgen(world).flushStorage()
+      const dir = `.shard/cache/generated/${key.slice(0, 2)}`
+      // Filled under another name: the record's own path only ever appears complete.
+      expect(written).toHaveLength(1)
+      expect(written[0]).not.toBe(`${dir}/${key}`)
+      expect(readdirSync(join(root, dir))).toEqual([key])
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

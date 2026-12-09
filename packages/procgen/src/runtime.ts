@@ -343,6 +343,8 @@ export class ProcgenRuntime {
   private memoryBytes = 0
   /** The storage's records across page loads (0125), for the storage it was made for. */
   private ledger: StoredLedger | undefined
+  /** Records being written to `fs` or `storage`; `flushStorage()` waits for them. */
+  private readonly writing = new Set<Promise<void>>()
   private readonly inflight = new Map<
     string,
     { promise: Promise<OutputRecord>; generator: string; started: number }
@@ -614,9 +616,11 @@ export class ProcgenRuntime {
         ms: result.ms,
         bytes: recordBytes(result.assets),
       }
-      void this.writeStored(record, result.packed, result.stored).catch((err) =>
-        this.world.tryResource(LogResource)?.error(err),
-      )
+      const write = this.writeStored(record, result.packed, result.stored).catch((err) => {
+        this.world.tryResource(LogResource)?.error(err)
+      })
+      this.writing.add(write)
+      void write.then(() => this.writing.delete(write))
       return record
     })()
     this.inflight.set(key, { promise, generator: gen.name, started: performance.now() })
@@ -681,15 +685,34 @@ export class ProcgenRuntime {
     if (!fs?.writable && !storage) return
     const bytes = stored ?? (await compressRecord(packed ?? encodeRecord(record)))
     if (fs?.writable) {
-      await fs.writeBytes(this.storedPath(record.key), bytes)
+      const path = this.storedPath(record.key)
+      if (!fs.move) {
+        await fs.writeBytes(path, bytes)
+        return
+      }
+      // Written beside it and moved into place: another runtime, process or reader sees the whole
+      // record or none, never a file created but not yet filled. The name is unique because two
+      // runtimes can write the same key at once.
+      const temp = `${path}.${Math.random().toString(36).slice(2)}.tmp`
+      try {
+        await fs.writeBytes(temp, bytes)
+        await fs.move(temp, path)
+      } catch (err) {
+        await fs.remove?.(temp).catch(() => {})
+        throw err
+      }
       return
     }
     await storage!.write(STORED_PREFIX + record.key, bytes)
     await this.storedLedger(storage!).add(record.key, bytes.byteLength)
   }
 
-  /** Writes the storage's index of records now (otherwise it's written soon after a change). */
+  /**
+   * Finishes writing the records made so far (to `fs` or `storage`), then writes the storage's
+   * index of records now (otherwise it's written soon after a change).
+   */
   async flushStorage(): Promise<void> {
+    while (this.writing.size > 0) await Promise.all(this.writing)
     await this.ledger?.flush()
   }
 
