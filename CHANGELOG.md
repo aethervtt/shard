@@ -4,6 +4,11 @@ All engine packages share one version. During `0.x`, minor releases may change A
 patch releases preserve compatibility. The CLI is published with them from 0.4.0; the other apps
 and the examples are not.
 
+## 0.6.3 — 2026-12-09
+
+- Shadows: an app that draws only on demand keeps drawing until every shadow cascade has caught up
+  with a moved light or camera, so a turned sun no longer leaves the far cascades stale (#83).
+
 ## 0.6.2 — 2026-12-08
 
 The first published 0.6 release: everything under 0.6.1 and 0.6.0. Neither of those was published,
