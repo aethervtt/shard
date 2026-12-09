@@ -141,9 +141,10 @@ the render plugin wraps its own post-await setup in `withOwner`.
    `held()` and `isHeld(key)`. Built-in holders: `physics` (awake bodies after a step),
    `particles` (a playing system that spawns, has a burst to come, or has particles within their
    lifetime), `animation` (a playing layer short of a `once` clip's end, or a fade),
-   `render/render-scale` (the controller verifying an upward probe), and `render/loading` (a
+   `render/render-scale` (the controller verifying an upward probe), `render/loading` (a
    frame that skipped draws: pipelines compiling, meshes or materials still loading, so an app
-   never stops on a half-drawn first frame). There are no tweens or
+   never stops on a half-drawn first frame), and `render/shadows` (a cached cascade whose full
+   redraw waits for a frame of its own, 0116, so a turned sun's shadow finishes turning). There are no tweens or
    transitions yet; one that runs each frame holds a demand.
 3. input arrived (an `InputSource` may offer `onInput(listener)`; the DOM source calls it for every
    event, and the input plugin turns that into `app.requestFrame()`), a surface resized,

@@ -137,7 +137,9 @@ layer per view, drawn each frame with the culling above.
     depth-only quad at depth compare `always`, and then the static casters overlapping it are
     drawn. Pixels outside the rect are untouched.
   - At most one full static redraw per light per frame. Others wait, and their old layer and
-    matrix stay valid inside the step's guard band.
+    matrix stay valid inside the step's guard band. While one waits, forward holds the
+    `render/shadows` frame demand (0052), so an on-demand app draws until every cascade has
+    caught up instead of stopping with the far cascades still showing the old light.
   - A local light's static view redraws whole when a static change reaches its frustum (no rect:
     its maps are 1024² and few).
 - **Steps.** A cached cascade's center snaps to a grid of `step` (1/8) of its width, and its extent
