@@ -3,13 +3,13 @@
 Known problems that aren't fixed yet. Each has what's known so far, so whoever picks it up doesn't
 start over. Remove an entry in the change that fixes it.
 
-## Skipped tests
+## A reload may unload a dependency that is still loading
 
-### star-explorer: "the ship carries a laser; the heavy laser is a variant of it"
+Seen as a flaky star-explorer test, "the ship carries a laser; the heavy laser is a variant of it",
+skipped and then removed with the example's other tests (2026-12-10). The engine question is still
+open.
 
-`examples/star-explorer/tests/main.test.ts`, skipped with `test.skip`.
-
-- Fails about 1 full run in 8 when every package runs in parallel. It passes alone, and it passed
+- It failed about 1 full run in 8 when every package runs in parallel. It passes alone, and it passed
   15 minutes of runs under heavy CPU load on its own, so it needs the whole suite's contention to
   show up.
 - The failing assertion was never captured. It reads `weapons.get(...)` for the laser and for its
@@ -21,9 +21,8 @@ start over. Remove an entry in the change that fixes it.
   spawning, while the scene's assets can still be loading. If collection decides the heavy laser
   is unreachable (the laser isn't in its store yet, so its handles aren't traced), it could unload
   it mid-load. That would be an engine bug, not a test bug.
-- To fix: capture the failing assertion (a loop over `SHARD_CI=1 pnpm test --continue`, keeping
-  the log of the first failure), confirm or rule out the collect race, then fix it with a test that
-  forces the ordering.
+- To fix: write a test that loads an asset whose handle dependency is still loading when the scene
+  reloads, confirm or rule out the collect race, then fix it with a test that forces the ordering.
 
 ## Budget misses (0075)
 

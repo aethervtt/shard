@@ -43,6 +43,7 @@ function shard(args: string[], cwd = example) {
 /** Writes a file into the example for one test and removes it afterwards. */
 function temp(path: string, content: string) {
   const file = join(example, path)
+  mkdirSync(dirname(file), { recursive: true })
   writeFileSync(file, content)
   return () => rmSync(file, { force: true })
 }
@@ -454,11 +455,18 @@ describe('commands', () => {
     }
   })
 
-  it('test passes on the example, and a failing test exits 1 with the failure', () => {
-    const ok = shard(['test', '--json'])
-    expect(ok.code).toBe(0)
-    // One star-explorer test is skipped as flaky (TODO.md).
-    expect(ok.json()).toMatchObject({ passed: 12, failed: 0, skipped: 1 })
+  it('test runs a passing test, and a failing test exits 1 with the failure', () => {
+    const pass = temp(
+      'tests/zz-pass.test.ts',
+      `import { expect, test } from '@aethervtt/shard-testing'\ntest('the ship is on the map', async ({ game }) => {\n  await game.step(1)\n  expect(game.get('ship', 'core/Transform')).toBeTruthy()\n})\n`,
+    )
+    try {
+      const ok = shard(['test', 'zz-pass', '--json'])
+      expect(ok.code).toBe(0)
+      expect(ok.json()).toMatchObject({ passed: 1, failed: 0, skipped: 0 })
+    } finally {
+      pass()
+    }
     const cleanup = temp(
       'tests/zz-fail.test.ts',
       `import { expect, test } from '@aethervtt/shard-testing'\ntest('ships can teleport', async ({ game }) => {\n  await game.step(1)\n  expect(game.get('ship', 'core/Transform').translation[1]).toBe(999)\n})\n`,
