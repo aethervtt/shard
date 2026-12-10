@@ -10,6 +10,8 @@ and the examples are not.
   that allows it is heard instead of rendering as silence.
 - Procgen: a record written to disk is moved into place whole, so a reader never finds it empty, and
   `flushStorage()` waits for record writes still in progress (#85).
+- Examples: star-explorer no longer runs gameplay tests in CI or releases; it stays as the CLI's fixture
+  project (#87).
 
 ## 0.6.3 — 2026-12-09
 
