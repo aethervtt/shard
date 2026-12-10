@@ -31,3 +31,14 @@ export function holdAudioParam(param: AudioParam, at: number, value = param.valu
     param.setValueAtTime(value, at)
   }
 }
+
+/**
+ * A media element for a streamed clip. CORS is requested before the source is set: Web Audio
+ * renders a cross-origin element that was fetched without CORS as silence, with no error.
+ */
+export function streamElement(url: string, create: () => HTMLAudioElement = () => new Audio()) {
+  const media = create()
+  media.crossOrigin = 'anonymous'
+  media.src = url
+  return media
+}

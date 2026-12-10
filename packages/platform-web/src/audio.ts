@@ -15,7 +15,7 @@ import type {
 } from '@aethervtt/shard-platform'
 import { validateAudioAutomation } from '@aethervtt/shard-platform'
 import { AudioCache, type PreparedAudio } from './audio-cache'
-import { holdAudioParam, setListenerPose } from './audio-compat'
+import { holdAudioParam, setListenerPose, streamElement } from './audio-compat'
 import { WebAudioGraph } from './audio-graph'
 
 interface AutomationTrack {
@@ -512,7 +512,7 @@ class WebSession implements WebAudioBackend, AudioRuntimeExtension {
       return
     }
     if (desc.clip.stream) {
-      const media = new Audio(lease.value.url!)
+      const media = streamElement(lease.value.url!)
       voice.media = media
       media.loop = desc.loop
       media.preservesPitch = false

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { holdAudioParam, setListenerPose } from './audio-compat'
+import { holdAudioParam, setListenerPose, streamElement } from './audio-compat'
 
 describe('Web Audio compatibility', () => {
   it('uses legacy listener pose methods without changing coordinates or orientation', () => {
@@ -25,5 +25,19 @@ describe('Web Audio compatibility', () => {
     expect(setValueAtTime).toHaveBeenLastCalledWith(0.25, 4)
     holdAudioParam(param, 5)
     expect(setValueAtTime).toHaveBeenLastCalledWith(0.7, 5)
+  })
+
+  it('asks for CORS before a stream gets its source, so a cross-origin stream is not silent', () => {
+    const order: string[] = []
+    const media = {
+      set crossOrigin(value: string) {
+        order.push(`crossOrigin=${value}`)
+      },
+      set src(value: string) {
+        order.push(`src=${value}`)
+      },
+    } as unknown as HTMLAudioElement
+    expect(streamElement('https://world.example/track.ogg', () => media)).toBe(media)
+    expect(order).toEqual(['crossOrigin=anonymous', 'src=https://world.example/track.ogg'])
   })
 })
