@@ -4,6 +4,13 @@ All engine packages share one version. During `0.x`, minor releases may change A
 patch releases preserve compatibility. The CLI is published with them from 0.4.0; the other apps
 and the examples are not.
 
+## 0.6.4 — 2026-12-10
+
+- Audio: a streamed clip asks for CORS before its source is set, so a stream from another origin
+  that allows it is heard instead of rendering as silence.
+- Procgen: a record written to disk is moved into place whole, so a reader never finds it empty, and
+  `flushStorage()` waits for record writes still in progress (#85).
+
 ## 0.6.3 — 2026-12-09
 
 - Shadows: an app that draws only on demand keeps drawing until every shadow cascade has caught up
